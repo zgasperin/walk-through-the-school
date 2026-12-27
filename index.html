@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Walk through the school</title>
+<meta name="claude:search" content="A first-person 3D walk through the ground floor and first floor of a school, rebuilt from photos and evacuation plans. Walk around, pick up and throw things, sit, open lockers and doors, ride the lift, use machines and instruments. No score. Other names: school game, virtual tour, walking simulator, sandbox.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/school.css">
+</head>
+<body>
+<div id="view"></div>
+<div id="cross" aria-hidden="true"></div>
+<p id="tip" role="status"></p>
+<div id="ui"></div>
+<div id="boot" role="status">Building the school…</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cannon@0.6.2/build/cannon.min.js"></script>
+<script src="lib/kit.js"></script>
+<script src="lib/surfaces.js"></script>
+<script src="lib/surface-map.js"></script>
+<script src="lib/build-furniture.js"></script>
+<script src="lib/build-equipment.js"></script>
+<script src="lib/build-small.js"></script>
+<script src="lib/build-trash.js"></script>
+<script src="lib/build-office.js"></script>
+<script src="js/core/plan.js"></script>
+<script src="js/core/world.js"></script>
+<script src="js/core/play.js"></script>
+<script src="js/core/shapes.js"></script>
+<!-- modules -->
+<script src="js/mod/barrier.js"></script>
+<script src="js/mod/dining.js"></script>
+<script src="js/mod/doors.js"></script>
+<script src="js/mod/entrance.js"></script>
+<script src="js/mod/fablab.js"></script>
+<script src="js/mod/fun.js"></script>
+<script src="js/mod/furniture.js"></script>
+<script src="js/mod/halls0.js"></script>
+<script src="js/mod/halls1.js"></script>
+<script src="js/mod/hands.js"></script>
+<script src="js/mod/keyfob.js"></script>
+<script src="js/mod/layout.js"></script>
+<script src="js/mod/layout-data.js"></script>
+<script src="js/mod/library.js"></script>
+<script src="js/mod/lift.js"></script>
+<script src="js/mod/lockers.js"></script>
+<script src="js/mod/machines.js"></script>
+<script src="js/mod/offices.js"></script>
+<script src="js/mod/safety.js"></script>
+<script src="js/mod/smallthings.js"></script>
+<script src="js/mod/sound.js"></script>
+<script src="js/mod/stage.js"></script>
+<script src="js/mod/toilets.js"></script>
+<script src="js/mod/ui.js"></script>
+<!-- /modules -->
+<script src="js/core/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #171a1b; color: #fff; font: 15px/1.4 system-ui, "Segoe UI", sans-serif }
+#view { position: fixed; inset: 0; touch-action: none }
+#view canvas { display: block; width: 100%; height: 100% }
+#cross { position: fixed; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(0 0 0 / .55); pointer-events: none }
+#cross.on { width: 20px; height: 20px; margin: -10px; background: none; border: 3px solid #3ddc84 }
+#tip { position: fixed; left: 50%; bottom: 60px; translate: -50% 0; margin: 0; pointer-events: none; text-shadow: 0 0 3px #000, 0 1px 8px #000 }
+#boot { position: fixed; inset: 0; display: grid; place-items: center; background: #171a1b; font-size: 18px }
+#log { position: fixed; left: 0; top: 0; margin: 0; padding: 4px; font: 11px monospace; background: rgb(0 0 0 / .6); max-width: 60%; max-height: 30%; overflow: hidden; white-space: pre-wrap }

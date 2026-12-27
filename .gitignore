@@ -1,0 +1,3 @@
+# working files for building js/mod/fablab.js and for the editor; the website does not load them
+lib/architecture.js
+lib/room-data.js
