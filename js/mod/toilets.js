@@ -13,7 +13,11 @@
   const vm = () => (VM = VM || {
     g: SC.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22 })), r: SC.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 })),
     m: SC.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.8 })) });
+  let VS = null; // the same materials with surface patterns (layer per vertex in sfU), made when needed
+  const withSf = (mat) => { VS = VS || new Map(); let m = VS.get(mat); if (!m) { m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: mat.roughness, metalness: mat.metalness }); m.userData.surf = 0; VS.set(mat, SC.patch(m)); } return m; };
+  const chrome = (o) => o.material.metalness > 0.4;
   function merge(list, mat) {
+    if (window.RE.surf) list.forEach((o) => { if (!chrome(o)) window.RE.sfFill(o); });
     let nv = 0, ni = 0; list.forEach((o) => { nv += o.geometry.attributes.position.count; ni += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; });
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 3), I = new (nv > 65535 ? Uint32Array : Uint16Array)(ni), nm = new THREE.Matrix3(); let vo = 0, io = 0;
     list.forEach((o) => {
@@ -22,6 +26,8 @@
       for (let i = 0; i < cnt; i++) I[io + i] = vo + (g.index ? g.index.getX(i) : i); vo += p.count; io += cnt;
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1));
+    const has = (o) => !chrome(o) && o.geometry.attributes.sfU;
+    if (list.some(has)) { const S = new Float32Array(nv * 3); let a = 0; list.forEach((o) => { const n = o.geometry.attributes.position.count; if (has(o)) S.set(o.geometry.attributes.sfU.array, a * 3); else for (let j = a; j < a + n; j++) S[j * 3 + 2] = -1; a += n; }); g.setAttribute('sfU', new THREE.BufferAttribute(S, 3)); mat = withSf(mat); }
     const m = new THREE.Mesh(g, mat); m.userData.noBake = true; return m;
   }
   function pack(g, one) {
@@ -291,6 +297,9 @@
       };
       q.f = Q.fix({ name: () => 'Cubicle ' + (i + 1), boxes: box, use: q.use, tip: (f, a) => (q.lock && !inside() ? 'Occupied. E: knock' : q.open ? 'E: close' : inside() ? (atLock(a) ? (q.lock ? 'E: unlock' : 'E: lock') : 'E: open') : 'E: open'), hit: (f, rec, v) => SC.sound('wood', { at: P, vol: clamp(v / 8, 0.1, 0.8) }) }, hu, LIFT, FV, 0); q.swing = swing; q.setLock = lock;
       if (gu && i === 1) { q.lock = q.ghost = true; }
+      // the door is the same for everybody [open, locked]; a door that is still swinging follows afterwards
+      let wish = null; const follow = () => { if (wish == null || q.busy) { if (wish != null) SC.after(0.2, follow); return; } const o = wish; wish = null; if (q.open !== o) swing(o); };
+      if (SC.friends && SC.friends.sync) SC.friends.sync('wc:' + q.f.nid, () => [wish != null ? +wish : +q.open, +q.lock], (v) => { if (!Array.isArray(v) || v.length !== 2 || !v.every((b) => b === 0 || b === 1)) return false; if (!!v[1] !== q.lock) lock(!!v[1]); wish = !!v[0]; follow(); return true; });
       if (i === n - 1) { q.msg = new THREE.Group(); K.decal(q.msg, 0.4, 0.4, DW / 2, 1.28, 0.0135, 'wc:msg', (e, w, h) => { e.clearRect(0, 0, w, h); e.strokeStyle = e.fillStyle = '#2b3f8c'; e.lineWidth = 5; e.lineCap = 'round'; e.textAlign = 'center'; e.save(); e.translate(w / 2, 0); e.rotate(-0.05); e.font = 'italic bold 30px "Segoe Print","Comic Sans MS",cursive'; ['You found the', 'quietest classroom', 'in the building.'].forEach((t, k) => e.fillText(t, 0, 62 + k * 42)); e.fillStyle = '#a02c5c'; e.font = 'italic bold 27px "Segoe Print","Comic Sans MS",cursive'; e.fillText('Today will be good. Promise!', 0, 206); e.restore(); e.strokeStyle = '#2b3f8c'; e.beginPath(); e.arc(w / 2, h * 0.73, 42, 0, 7); e.stroke(); e.beginPath(); e.arc(w / 2, h * 0.735, 24, 0.3, PI - 0.3); e.stroke(); [-14, 14].forEach((x) => { e.beginPath(); e.arc(w / 2 + x, h * 0.71, 4, 0, 7); e.fillStyle = '#2b3f8c'; e.fill(); }); }, { px: 384, alpha: true }); frQ.add(q.msg); }
       place(); sign();
 

@@ -13,12 +13,13 @@
   // The cabin has its own light value, so it can flicker without baking the light of the rooms again.
   const CAB = { value: new THREE.Color(1.05, 1.04, 1) }, owned = new Map();
   function ownLight(m, key, uni, glsl) {
-    const c = m.clone(); c.userData = { sc: true };
+    const c = m.clone(), sf = m.userData.surf != null; c.userData = sf ? { sc: true, surf: m.userData.surf } : { sc: true };
     c.onBeforeCompile = (s) => {
+      if (sf) { m.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('* scLight()', '* ' + glsl[1]); } // keep the surface pattern
       s.uniforms.uLift = uni; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform ' + glsl[0] + ' uLift;')
         .replace(/vec3 outgoingLight = ([^;]*?)\s*\+\s*totalEmissiveRadiance;/, 'vec3 outgoingLight = ($1) * ' + glsl[1] + ' + totalEmissiveRadiance;');
     };
-    c.customProgramCacheKey = () => key; return c;
+    c.customProgramCacheKey = () => (sf ? key + '-sf' : key); return c;
   }
   const own = (m) => { if (m.isMeshBasicMaterial) return m; let c = owned.get(m); if (!c) { c = ownLight(m, 'liftcab', CAB, ['vec3', 'uLift']); owned.set(m, c); owned.set(c, c); } return c; };
   const ownAll = (g) => { g.traverse((m) => { if (m.isMesh) m.material = own(m.material); }); return g; };
@@ -32,7 +33,7 @@
       g.filter = 'blur(3px)'; waves.forEach(([y, a, t, c], i) => wave(g, W, y * H, a, t, c, i * 1.7 + key.length)); g.filter = 'none'; grain(g, W, H, 900, 0.035);
     });
   }
-  const steel = (key, stops, waves) => K.mat('#ffffff', { map: steelTex(key, stops, waves), rough: 0.38, metal: 0.3 });
+  const steel = (key, stops, waves) => K.mat('#ffffff', { map: steelTex(key, stops, waves), rough: 0.38, metal: 0.3 }); // the picture has its own streaks, a grain across them looks hatched
   const M = {
     leaf: () => steel('leaf', [[0, '#7d7a75'], [0.06, '#b9b8b4'], [0.12, '#77746e'], [0.2, '#8c8983'], [0.34, '#716c64'], [0.6, '#6a645b'], [0.85, '#5d564b'], [1, '#6b6458']], [[0.07, 5, 13, 'rgba(255,255,255,.6)'], [0.125, 4, 5, 'rgba(255,255,255,.4)'], [0.165, 5, 8, 'rgba(30,28,24,.35)'], [0.2, 3, 4, 'rgba(255,255,255,.28)']]),
     frame: () => steel('frame', [[0, '#a5a39e'], [0.1, '#c8c7c3'], [0.2, '#8b8882'], [0.5, '#7d7870'], [1, '#6f695f']], [[0.1, 4, 12, 'rgba(255,255,255,.45)'], [0.17, 4, 6, 'rgba(40,36,32,.3)']]),
@@ -77,6 +78,57 @@
   const inside = () => pl.pos.x > CX - 0.02 && pl.pos.x < CX + 1.6 && Math.abs(pl.pos.z - ZC) < 1 && Math.abs(pl.pos.y - st.y) < 1.3;
   const inCab = (x, y, z) => x > CX - 0.02 && x < CX + BACK + 0.1 && z > ZC + N - 0.1 && z < ZC + S + 0.1 && y > st.y - 0.25 && y < st.y + TOP + 0.1;
 
+  /* ---------- playing with friends ----------
+     The host's lift is the real one. 'lift' is its state (only the host changes it), 'liftreq' the button a friend pressed. A guest's
+     own cabin follows the host's, and it is his own cabin that carries him. Alone or as host, `lead()` is true. */
+  const STATES = ['idle', 'opening', 'open', 'closing', 'moving', 'half'];
+  const lead = () => !(SC.net && SC.net.state === 'guest');
+  const q4 = (x) => Math.round(Math.floor(x * 4) * 25) / 100;
+  let got = null, req = [0, '']; // last state from the host, last button of a friend
+  const stateNow = () => [STATES.indexOf(st.state), st.cur, st.to || 0, st.half ? 1 : 0, (queue.has(0) ? 1 : 0) + (queue.has(1) ? 2 : 0), q4(st.p), st.mv ? q4(st.mv.t) : 0, st.mv ? st.mv.a : 0, st.mv ? st.mv.b : 0, st.legs && st.legs.length ? 1 : 0, st.state === 'half' ? q4(st.ht) : 0];
+  const cargoNow = () => parked(CX + 0.75, ZC, 1, (o, f) => inCab(f.x, st.y + 0.1, f.z));
+  function follow(v) {
+    const int = (x, n) => Number.isInteger(x) && x >= 0 && x < n, lvl = (x) => x === 0 || x === HALF || x === FLOOR[1], num = (x) => typeof x === 'number' && x >= 0 && x <= 10;
+    if (!Array.isArray(v) || v.length !== 11 || !int(v[0], 6) || !int(v[1], 2) || !int(v[2], 2) || !int(v[3], 2) || !int(v[4], 4) || !num(v[5]) || v[5] > 1 || !num(v[6]) || !lvl(v[7]) || !lvl(v[8]) || !int(v[9], 2) || !num(v[10])) return false;
+    const s = STATES[v[0]], was = st.state, moving = (x) => x === 'moving' || x === 'half';
+    if (st.k > 0 && (v[1] !== st.cur || (moving(s) && !moving(was)))) doors(0, true);
+    st.cur = v[1]; st.to = v[2]; st.half = !!v[3]; queue.clear(); if (v[4] & 1) queue.add(0); if (v[4] & 2) queue.add(1); st.legs = v[9] ? [FLOOR[st.to]] : [];
+    if (moving(s) && !moving(was)) { st.from = 1 - st.to; st.cargo = cargoNow(); st.p = 0; }
+    if (moving(was) && !moving(s)) st.carry = true;
+    if (was === 'half' && s !== 'half') { light(1); cab.wall.forEach((w) => { w.visible = false; }); st.p = 0; doors(0, false); }
+    if (s === 'moving') {
+      const T = Math.abs(v[8] - v[7]) > 2 ? 4.2 : 2.6;
+      if (was !== 'moving' || !st.mv || st.mv.a !== v[7] || st.mv.b !== v[8]) { st.mv = { a: v[7], b: v[8], T, t: v[6] }; SC.sound('lift', { at: at(), vol: 0.35, len: T - v[6] }); } else if (Math.abs(st.mv.t - v[6]) > 0.4) st.mv.t = v[6];
+    } else if (s === 'half') {
+      st.mv = null; st.base = HALF; if (was !== 'half' || Math.abs(st.ht - v[10]) > 0.4) st.ht = v[10]; if (was !== 'half') SC.sound('drum', { at: at(), vol: 0.5 });
+    } else {
+      st.mv = null; st.base = FLOOR[st.cur];
+      const p = s === 'idle' ? 0 : s === 'open' ? 1 : s === was && Math.abs(st.p - v[5]) < 0.4 ? st.p : v[5]; st.p = p; doors(smooth(p), true);
+      if (s !== was) { if (s === 'opening') { SC.sound('ding', { at: at(), vol: 0.5 }); SC.sound('swish', { at: at(), vol: 0.25 }); } else if (s === 'closing') SC.sound('swish', { at: at(), vol: 0.25 }); }
+    }
+    st.state = s; return true;
+  }
+  const ask = (what) => { req = [1 + Math.floor(Math.random() * 1e9), what]; };
+  function share() {
+    const F = SC.friends; if (!F || !F.sync) return;
+    F.sync('lift', () => (lead() ? stateNow() : got || (got = stateNow())), (v, from, reset) => {
+      const p = SC.net.players.get(from); if (!reset && !(SC.net.state === 'guest' && p && p.host)) return false; // nobody but the host moves it
+      if (!follow(v)) return false; got = v; return true;
+    });
+    F.sync('liftreq', () => req, (v, from, reset) => {
+      if (!Array.isArray(v) || v.length !== 2 || !Number.isInteger(v[0]) || !['', 'c0', 'c1', '0', '1', 'half', 'open', 'close'].includes(v[1])) return false;
+      req = v; if (!reset && SC.net.state === 'host' && v[1]) { if (v[1][0] === 'c') call(+v[1][1]); else press(v[1]); }
+      return true;
+    });
+    // a friend in the cabin stands on the cabin that is here
+    F.poses.push((p) => (inCab(p.pos.x, st.y, p.pos.z) && Math.abs(p.pos.y - st.y) < 0.7 ? { y: p.pos.y - st.y > 0.3 ? p.pos.y : st.y, stand: true } : null));
+  }
+  // nobody may stay between the doors while the cabin is away or moving: the host does not know of it at once
+  function clearDoorway() {
+    const p = pl.pos; if (p.x < X0 + 0.02 || p.x > CX + 0.28 || Math.abs(p.z - ZC) > HW + 0.1 || (st.state !== 'moving' && st.state !== 'half' && !(st.state === 'idle' && st.k === 0 && p.x > X0 + 0.14 && p.x < CX))) return;
+    if (Math.abs(p.y - st.y) < 1) p.x = CX + 0.36; else p.x = X0 - 0.32;
+  }
+
   // k: 0 closed, 1 open. The landing doors move only when `withLanding`.
   function doors(k, withLanding) {
     st.k = k; const s = k * HW, w = HW / 2 + 0.01; cab.leaves.forEach((l) => { l[0].position.z = -w - s; l[1].position.z = w + s; });
@@ -86,6 +138,7 @@
   // Somebody or something between the doors?
   function blocked() {
     const p = pl.pos; if (p.x > X0 - 0.13 && p.x < CX + 0.27 && Math.abs(p.z - ZC) < HW + 0.1 && Math.abs(p.y - st.y) < 1) return true;
+    if (SC.net && SC.net.players) for (const q of SC.net.players.values()) if (q.pos.x > X0 - 0.2 && q.pos.x < CX + 0.3 && Math.abs(q.pos.z - ZC) < HW + 0.2 && Math.abs(q.pos.y - st.y) < 1) return true;
     let hit = false; SC.looseThings.forEach((r) => {
       if (hit || r.gone || Math.abs(r.x - CX) > 2.5 || Math.abs(r.z - ZC) > 2.5) return; let a, b;
       if (r.b) { r.b.computeAABB(); a = r.b.aabb.lowerBound; b = r.b.aabb.upperBound; } else { const e = Math.min(r.size.w, r.size.d) / 2; a = { x: r.x - e, y: r.y, z: r.z - e }; b = { x: r.x + e, y: r.y + r.size.h, z: r.z + e }; }
@@ -97,6 +150,7 @@
   function parked(x, z, r, test) { const out = new Set(); SC.near(x, z, r, (o) => { const f = o.ref; if (f && f.kind === 'fixture' && !f.isDoor && !mine(f) && Math.abs(o.y - o.hy - st.y) < 1.2 && test(o, f)) out.add(f); }); return out; }
   function open() { if (st.state === 'moving' || st.state === 'half') return; queue.delete(st.cur); if (st.state === 'open') { st.hold = 5; return; } if (st.state === 'opening') return; if (st.state !== 'closing') SC.sound('ding', { at: at(), vol: 0.5 }); SC.sound('swish', { at: at(), vol: 0.25 }); st.state = 'opening'; }
   function call(l) {
+    if (!lead()) { ask('c' + l); return; }
     if (l === st.cur && st.state !== 'moving' && st.state !== 'half') { open(); return; }
     queue.add(l); if (st.state === 'open') st.hold = Math.min(st.hold, 0.7);
   }
@@ -107,6 +161,7 @@
   const JOKES = ['Alarm! A voice says: "We are at lunch. Try the stairs."', 'Alarm! Nobody comes, but it sounds great.', 'A voice says: "Have you tried pressing another button?"'];
   function press(id) {
     SC.sound('click', { at: at(), vol: 0.4 }); st.flash = 0.35; st.flashId = id;
+    if (!lead() && ['0', '1', 'half', 'open', 'close'].includes(id)) { ask(id); return; }
     if (id === '0' || id === '1') call(+id);
     else if (id === 'half') { if (st.state === 'moving' || st.state === 'half') { SC.sound('buzzer', { at: at(), vol: 0.2 }); return; } st.half = true; queue.add(1 - st.cur); if (st.state === 'open') st.hold = Math.min(st.hold, 0.7); }
     else if (id === 'open') { if (st.state === 'moving' || st.state === 'half') SC.sound('buzzer', { at: at(), vol: 0.2 }); else open(); }
@@ -120,8 +175,10 @@
     st.y += dy; cab.obj.position.y = st.y; cab.panel.y = st.y; movers.forEach((o) => { o.y += dy; if (o.b) { o.b.position.y += dy; o.b.aabbNeedsUpdate = true; } });
     if (there) { pl.pos.y += dy; if (pl.seat) { pl.seat.y += dy; pl.eyeY = pl.seat.y; SC.camera.position.y += dy; if (pl.back) pl.back.y += dy; } }
     const room = rooms[st.y > 2.4 ? 1 : 0];
-    if (st.state === 'moving' || st.state === 'half') st.cargo.forEach((f) => { f.y += dy; if (f.obj) { f.obj.position.y += dy; if (f.obj.parent === rooms[0].props || f.obj.parent === rooms[1].props) { if (f.obj.parent !== room.props) room.props.add(f.obj); } } if (rooms.indexOf(f.room) >= 0) f.room = room; (f.cols || []).forEach((o) => { o.y += dy; if (o.b) { o.b.position.y += dy; o.b.aabbNeedsUpdate = true; } }); });
-    SC.looseThings.forEach((r) => { if (r.gone) return; const held = r === SC.held; if (held ? !there : !inCab(r.x, r.y, r.z)) return; r.y += dy; if (r.obj) r.obj.position.y += dy; if (r.b) { r.b.position.y += dy; r.b.aabbNeedsUpdate = true; } if (!held && st.state === 'moving') r.room = room; });
+    if (st.state === 'moving' || st.state === 'half' || st.carry) st.cargo.forEach((f) => { f.y += dy; if (f.obj) { f.obj.position.y += dy; if (f.obj.parent === rooms[0].props || f.obj.parent === rooms[1].props) { if (f.obj.parent !== room.props) room.props.add(f.obj); } } if (rooms.indexOf(f.room) >= 0) f.room = room; (f.cols || []).forEach((o) => { o.y += dy; if (o.b) { o.b.position.y += dy; o.b.aabbNeedsUpdate = true; } }); });
+    st.carry = false;
+    const live = SC.net && (SC.net.state === 'guest' || SC.net.state === 'host'); // with friends each thing is moved by one computer only
+    SC.looseThings.forEach((r) => { if (r.gone) return; const held = r === SC.held; if (held ? !there : !inCab(r.x, r.y, r.z) || (live && (r.follow || (!lead() && r.owner !== SC.net.me)))) return; r.y += dy; if (r.obj) r.obj.position.y += dy; if (r.b) { r.b.position.y += dy; r.b.aabbNeedsUpdate = true; } if (!held && st.state === 'moving') r.room = room; });
   }
   function light(v) { st.light = v; CAB.value.setRGB(1.05 * v, 1.04 * v, v); cab.lamp.emissiveIntensity = 0.95 * v; const d = v > 0.7 ? 1 : 0.3; if (d !== st.dim) { st.dim = d; rooms.forEach((r) => { r.dim = d; SC.relight(r); }); } }
 
@@ -130,20 +187,21 @@
 
   function run(dt) {
     lastStep = SC.time; st.t += dt; const there = inside(), near = there || Math.hypot(pl.pos.x - CX, pl.pos.z - ZC) < 45;
-    if (!near && st.state === 'idle' && !queue.size && Math.abs(st.wob) < 1e-4) return;
+    if (!near && st.state === 'idle' && !queue.size && Math.abs(st.wob) < 1e-4 && Math.abs(st.base - st.y) < 1e-3) return;
+    const me = lead(); if (!me) clearDoorway();
     // the doors
-    if (st.state === 'opening') { st.p = Math.min(1, st.p + dt / 1.1); doors(smooth(st.p), true); if (st.p >= 1) { st.state = 'open'; st.hold = queue.size ? 2 : 5; } }
-    else if (st.state === 'open') { st.hold -= dt; if (st.hold <= 0) { if (blocked()) { st.hold = 1; if (++st.tries === 2) SC.say('The doors cannot close, something is in the way.'); } else { st.state = 'closing'; SC.sound('swish', { at: at(), vol: 0.25 }); } } }
-    else if (st.state === 'closing') { if (blocked()) { st.state = 'opening'; st.tries++; SC.sound('beep', { at: at(), vol: 0.3 }); } else { st.p = Math.max(0, st.p - dt / 1.3); doors(smooth(st.p), true); if (st.p <= 0) { st.state = 'idle'; st.wait = 0.4; st.tries = 0; SC.sound('metal', { at: at(), vol: 0.12 }); } } }
-    else if (st.state === 'idle') { st.wait -= dt; if (st.wait <= 0 && queue.size) { if (queue.has(1 - st.cur)) go(1 - st.cur); else open(); } }
+    if (st.state === 'opening') { st.p = Math.min(1, st.p + dt / 1.1); doors(smooth(st.p), true); if (st.p >= 1 && me) { st.state = 'open'; st.hold = queue.size ? 2 : 5; } }
+    else if (st.state === 'open' && me) { st.hold -= dt; if (st.hold <= 0) { if (blocked()) { st.hold = 1; if (++st.tries === 2) SC.say('The doors cannot close, something is in the way.'); } else { st.state = 'closing'; SC.sound('swish', { at: at(), vol: 0.25 }); } } }
+    else if (st.state === 'closing') { if (me && blocked()) { st.state = 'opening'; st.tries++; SC.sound('beep', { at: at(), vol: 0.3 }); } else { st.p = Math.max(0, st.p - dt / 1.3); doors(smooth(st.p), true); if (st.p <= 0 && me) { st.state = 'idle'; st.wait = 0.4; st.tries = 0; SC.sound('metal', { at: at(), vol: 0.12 }); } } }
+    else if (st.state === 'idle' && me) { st.wait -= dt; if (st.wait <= 0 && queue.size) { if (queue.has(1 - st.cur)) go(1 - st.cur); else open(); } }
     let v = 0;
     if (st.state === 'moving') {
       const m = st.mv, was = st.base; m.t = Math.min(m.T, m.t + dt); st.base = m.a + (m.b - m.a) * soft(m.t / m.T); v = (st.base - was) / dt;
-      if (m.t >= m.T) { if (st.legs.length) { st.state = 'half'; st.ht = 0; st.wv -= 0.3; SC.sound('drum', { at: at(), vol: 0.5 }); } else { st.cur = st.to; queue.delete(st.cur); st.mv = null; st.state = 'idle'; st.wait = 9; open(); } }
+      if (m.t >= m.T && me) { if (st.legs.length) { st.state = 'half'; st.ht = 0; st.wv -= 0.3; SC.sound('drum', { at: at(), vol: 0.5 }); } else { st.cur = st.to; queue.delete(st.cur); st.mv = null; st.state = 'idle'; st.wait = 9; open(); } }
     } else if (st.state === 'half') { // floor -1/2: the light fails, the doors open a little, there is only a brick wall
       const a = st.ht, b = (st.ht += dt); if (b < 3.6) light(b < 0.25 ? 0.2 : (Math.sin(b * 23) > 0.55 ? 0.6 : 0.24)); else if (a < 3.6) { light(1); st.wv += 0.12; SC.sound('switch', { at: at(), vol: 0.4 }); }
       if (a < 0.5 && b >= 0.5) { SC.sound('ding', { at: at(), vol: 0.3 }); cab.wall.forEach((w) => { w.visible = true; }); if (there) SC.say('Floor -\u00bd. Mind your head.'); } if (Math.floor(a * 3) !== Math.floor(b * 3) && b < 3.4) { st.wv += (Math.floor(b * 3) % 2 ? 1 : -1) * 0.13; SC.sound('metal', { at: at(), vol: 0.15 }); }
-      doors(0.72 * smooth(clamp((b - 0.6) / 0.8, 0, 1)) * (1 - smooth(clamp((b - 2.7) / 0.8, 0, 1))), false); if (b >= 4) { cab.wall.forEach((w) => { w.visible = false; }); doors(0, false); leg(); }
+      doors(0.72 * smooth(clamp((b - 0.6) / 0.8, 0, 1)) * (1 - smooth(clamp((b - 2.7) / 0.8, 0, 1))), false); if (b >= 4) { cab.wall.forEach((w) => { w.visible = false; }); doors(0, false); if (me) leg(); }
     }
     // jumping makes the cabin wobble, moving makes it tremble
     if (there && !pl.seat) {
@@ -186,7 +244,7 @@
     // outside: a plain tower. Only outward faces, so nothing blocks the picture in the mirror.
     const sun = SC.uniforms.scSun, face = ownLight(K.mat('#d8d3c7', { rough: 0.9 }), 'liftout', sun, ['float', '(1.08 * uLift + 0.1)']), band = ownLight(K.mat('#b9602b', { rough: 0.85 }), 'liftout', sun, ['float', '(1.08 * uLift + 0.1)']), cap = ownLight(K.mat('#4b4a47', { rough: 0.6 }), 'liftout', sun, ['float', '(1.08 * uLift + 0.1)']), m = new SC.Mesher();
     [[-0.25, 2.75, face], [2.75, 3.35, band], [3.35, 6.4, face], [6.4, 6.62, cap]].forEach(([a, b, k]) => { const e = k === cap ? 0.04 : 0, x1 = 66.9 + e, z0 = -5.6 - e, z1 = -3.1 + e, x0 = 64.8; m.quad(k, [x0, a, z0], [x1, a, z0], [x1, b, z0], [x0, b, z0], [0, 0, -1]); m.quad(k, [x0, a, z1], [x1, a, z1], [x1, b, z1], [x0, b, z1], [0, 0, 1]); m.quad(k, [x1, a, z0], [x1, a, z1], [x1, b, z1], [x1, b, z0], [1, 0, 0]); });
-    SC.OUT.group.add(m.build());
+    const tower = m.build(); window.RE.sfFill(tower); SC.OUT.group.add(tower);
   }
 
   function cabin() {
@@ -256,7 +314,7 @@
     pl = SC.player; rooms.push(P.byId['G-LIFT'], P.byId['F-LIFT']); rooms.forEach((r) => { r.glow = 0.95; SC.relight(r); });
     // the opening counts as a door from now on, so the core shows the lift only while it is open
     ['G', 'F'].forEach((L, i) => { const c = P.cuts.find((q) => q.lift && q.L === L); c.kind = 'door'; c.look = 'lift'; c.ajar = false; cuts[i] = c; });
-    display('0', ''); shaft(); cabin(); landing(0); landing(1); cabinet(); doors(0, false); light(1); cab.obj.visible = false;
+    display('0', ''); shaft(); cabin(); landing(0); landing(1); cabinet(); doors(0, false); light(1); cab.obj.visible = false; share();
     pl.hooks.unshift((dt) => { run(dt); return false; }); SC.tick((dt) => { if (lastStep !== SC.time) run(dt); }); // sitting or driving: the hooks are skipped
   });
   SC.lift = { call, press, state: st, land, cab, queue };

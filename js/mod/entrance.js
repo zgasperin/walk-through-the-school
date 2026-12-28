@@ -155,8 +155,8 @@
   SC.type('en_ball', { label: 'Ball', size: [0.22, 0.22, 0.22], colors: { main: '#f2f1ec' }, round: 'ball', bounce: 0.8, mass: 0.45, build(g, w, h, d, S) { K.sphere(g, w / 2, 0, w / 2, 0, S('main', { rough: 0.5 })); K.torus(g, w / 2 - 0.004, 0.006, 0, w / 2, 0, K.mat('#22303c')); } });
 
   /* ================= floor pieces ================= */
-  const perf = () => K.mat('#ffffff', { rough: 0.9, map: K.canvasTex('en:perf', 64, 64, (g) => { fill(g, 64, 64, '#2d2e30'); [[16, 16], [48, 48]].forEach(([x, y]) => { disc(g, x, y, 10, '#101012'); disc(g, x, y + 1, 10, null, '#4a4b4e', 1.5); }); }, true) });
-  const ribs = () => K.mat('#ffffff', { rough: 0.98, map: K.canvasTex('en:ribs', 64, 64, (g) => { fill(g, 64, 64, '#303236'); for (let i = 0; i < 4; i++) { g.fillStyle = '#1e1f22'; g.fillRect(0, i * 16, 64, 6); } const r = SC.rng(4); for (let i = 0; i < 260; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.2)'; g.fillRect(r() * 64, r() * 64, 2, 1); } }, true) });
+  const perf = () => window.RE.sfShare(K.mat('#ffffff', { rough: 0.9, map: K.canvasTex('en:perf', 64, 64, (g) => { fill(g, 64, 64, '#2d2e30'); [[16, 16], [48, 48]].forEach(([x, y]) => { disc(g, x, y, 10, '#101012'); disc(g, x, y + 1, 10, null, '#4a4b4e', 1.5); }); }, true) }), 'rubber');
+  const ribs = () => window.RE.sfShare(K.mat('#ffffff', { rough: 0.98, map: K.canvasTex('en:ribs', 64, 64, (g) => { fill(g, 64, 64, '#303236'); for (let i = 0; i < 4; i++) { g.fillStyle = '#1e1f22'; g.fillRect(0, i * 16, 64, 6); } const r = SC.rng(4); for (let i = 0; i < 260; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.2)'; g.fillRect(r() * 64, r() * 64, 2, 1); } }, true) }), 'rubber');
   function flat(g, m, x0, z0, x1, z1, y, s) { const q = new SC.Mesher(); q.quad(m, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], [[x0 / s, z0 / s], [x1 / s, z0 / s], [x1 / s, z1 / s], [x0 / s, z1 / s]]); g.add(q.build()); }
   const rubber = () => K.mat('#1b1c1e', { rough: 0.85 });
   function guide(g, pts) { for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = pts[i], [c, d] = pts[i + 1], L = Math.hypot(c - a, d - b), ang = Math.atan2(c - a, d - b); [-0.09, 0, 0.09].forEach((o) => K.box(g, 0.034, 0.005, L + 0.03, (a + c) / 2 + Math.cos(ang) * o, 0, (b + d) / 2 - Math.sin(ang) * o, rubber(), { rot: [0, ang, 0] })); } }
@@ -307,7 +307,7 @@
     const c = SC.plan.cuts.find((q) => q.name === 'G-ENTi'); if (!c || !c.leaves || c.leaves.length < 2) return; c.max = 1e-4; const z0 = c.leaves.map((f) => f.z), way = c.leaves[0].lw * 0.93; let k = 0, want = false, hold = 0;
     c.leaves.forEach((f) => { f.name = 'Automatic door'; f.use = () => { c.opened = !c.opened; SC.sound('click', { at: [c.x, 1, c.z] }); SC.say(c.opened ? 'The door stays open' : 'The door works by itself again'); }; });
     jobs.push((dt) => {
-      const go = c.opened || near(c.x, 0, c.z, 2.1) || [...SC.looseThings].some((r) => r.moving && Math.abs(r.x - c.x) < 1.1 && Math.abs(r.z - c.z) < 1.2 && Math.abs(r.y) < 1.5); hold = go ? 0.9 : Math.max(0, hold - dt); const w = hold > 0; if (w !== want) { want = w; SC.sound('whoosh', { at: [c.x, 1, c.z], vol: 0.35 }); } const n = clamp(k + (w ? dt : -dt) / 0.75, 0, 1); if (n === k && c.k === k) return; k = c.k = n; const e = k * k * (3 - 2 * k); c.ajar = k > 0.02;
+      const go = c.opened || near(c.x, 0, c.z, 2.1) || (SC.net && SC.net.players && [...SC.net.players.values()].some((p) => Math.abs(p.pos.x - c.x) < 2.1 && Math.abs(p.pos.z - c.z) < 2.1 && Math.abs(p.pos.y) < 1.5)) || [...SC.looseThings].some((r) => r.moving && Math.abs(r.x - c.x) < 1.1 && Math.abs(r.z - c.z) < 1.2 && Math.abs(r.y) < 1.5); hold = go ? 0.9 : Math.max(0, hold - dt); const w = hold > 0; if (w !== want) { want = w; SC.sound('whoosh', { at: [c.x, 1, c.z], vol: 0.35 }); } const n = clamp(k + (w ? dt : -dt) / 0.75, 0, 1); if (n === k && c.k === k) return; k = c.k = n; const e = k * k * (3 - 2 * k); c.ajar = k > 0.02;
       c.leaves.forEach((f, i) => { f.z = z0[i] + (i ? 1 : -1) * way * e; f.obj.position.z = f.z; f.setBoxes([[f.lw, f.lh, 0.05, f.lw / 2, 0, 0]]); });
     }); SC.enDoor = () => k;
   }
@@ -350,7 +350,7 @@
   SC.fill('G-CN', (R) => {
     R.scene((g) => {
       // brick piece on the west wall, plaque, cork board
-      const M = new SC.Mesher(), bm = K.mat('#ffffff', { map: K.canvasTex('sc:w:brick', 8, 8, (q) => fill(q, 8, 8, '#d8d3c6')), rough: 0.75 }), x = 0.024; for (let i = 0; i < 3; i++) { const v0 = 0.1 / 3, v1 = 2.1 / 3; M.quad(bm, [x, i, 1.98], [x, i, 0], [x, i + 1, 0], [x, i + 1, 1.98], [1, 0, 0], [[0, v0], [0.99, v0], [0.99, v1], [0, v1]]); } g.add(M.build()); K.box(g, x, 3, 0.02, x / 2, 0, 1.99, K.mat('#5e5c56'));
+      const M = new SC.Mesher(), bm = RE.sfShare(K.mat('#ffffff', { map: K.canvasTex('sc:w:brick', 8, 8, (q) => fill(q, 8, 8, '#d8d3c6')), rough: 0.75 }), 'paint'), x = 0.024; for (let i = 0; i < 3; i++) { const v0 = 0.1 / 3, v1 = 2.1 / 3; M.quad(bm, [x, i, 1.98], [x, i, 0], [x, i + 1, 0], [x, i + 1, 1.98], [1, 0, 0], [[0, v0], [0.99, v0], [0.99, v1], [0, v1]]); } g.add(M.build()); K.box(g, x, 3, 0.02, x / 2, 0, 1.99, K.mat('#5e5c56'));
       K.box(g, 0.02, 1.35, 0.74, 0.034, 1.35, 1.24, K.mat('#8d9194', { rough: 0.35, metal: 0.6 })); print(g, A, 'plaque', 0.7, 1.29, 0.0455, 2.025, 1.24, PI / 2);
       K.box(g, 0.022, 0.7, 0.92, 0.011, 1.1, 2.5, K.mat('#d9b27c', { rough: 0.6, tex: 'wood' })); print(g, B, 'cork', 0.83, 0.605, 0.0235, 1.45, 2.5, PI / 2);
       // black octagon on the north wall

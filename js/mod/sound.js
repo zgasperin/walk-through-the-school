@@ -108,6 +108,8 @@
   const floorOf = (o) => (FLOOR[o.floor] ? o.floor : 'vinyl');
   def('step', 0.32, 0.8, 5, (s, o, v) => { const fl = FLOOR[floorOf(o)], g = s.rnd(0.066, 0.092); fl(s, 1, 0); const q = s.part(); fl(q, 0.5, g); q.filt('hp', 150); s.mix(q, 1); if (o.floor === 'gym' && v === 4) s.tone(0.03, 0.09, 0.1, { f: 1500, f1: 2250, fm: (t) => 1 + 0.02 * Math.sin(t * 900), a: 0.012, env: (k) => Math.sin(PI * k) }); });
   def('land', 0.5, 0.85, 2, (s, o) => { const fl = FLOOR[floorOf(o)]; fl(s, 0.8, 0); fl(s, 0.6, 0.024); thud(s, 0, 0.7, 92, 0.14); s.noise(0, 0.09, 0.5, { type: 'bp', f: 480, q: 0.6, a: 0.002, d: 0.08 }); s.noise(0.02, 0.2, 0.14, { type: 'bp', f: 1100, q: 0.6, a: 0.03, d: 0.18 }); });
+  // somebody joins or leaves (js/mod/friends.js): a soft pop and two small notes, up or down
+  [['friend_in', 1], ['friend_out', -1]].forEach(([name, up]) => def(name, 0.5, 0.4, 1, (s) => { s.tone(0, 0.09, 0.8, { f: 240, f1: 240 * (up > 0 ? 2.4 : 0.55), a: 0.004, d: 0.08 }); s.modes(0.07, 0.3, [[up > 0 ? 660 : 880, 1, 0.22]]); s.modes(0.17, 0.3, [[up > 0 ? 880 : 660, 1, 0.3]]); }));
   def('pick', 0.16, 0.5, 4, (s) => { s.noise(0, 0.09, 0.6, { type: 'bp', f: s.rnd(1500, 2300), q: 0.7, a: 0.014, d: 0.07 }); tap(s, 0.03, 0.5, 2700, 0.012); thud(s, 0.03, 0.35, 210, 0.03); });
   def('throw', 0.3, 0.55, 3, (s) => { s.noise(0, 0.26, 1, { type: 'bp', q: 1.5, ff: (k) => 420 + 1100 * Math.sin(PI * Math.pow(k, 0.7)), env: (k) => Math.pow(Math.sin(PI * Math.pow(k, 0.8)), 1.6) }); });
   def('whoosh', 0.62, 0.6, 2, (s) => { s.noise(0, 0.6, 1, { type: 'bp', q: 1.1, ff: (k) => 240 + 760 * Math.sin(PI * Math.pow(k, 0.8)), env: (k) => Math.pow(Math.sin(PI * k), 1.8) }); s.noise(0.05, 0.5, 0.15, { type: 'hp', f: 3500, env: (k) => Math.pow(Math.sin(PI * k), 3) }); });

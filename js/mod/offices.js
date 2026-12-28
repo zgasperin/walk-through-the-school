@@ -12,23 +12,27 @@
   const GL = () => K.mat('#cfe4ee', { rough: 0.05, opacity: 0.24 });
   const basic = new Map(), GLOW = (c, a, add) => { const k = c + a + add; if (!basic.has(k)) basic.set(k, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), transparent: a < 1, opacity: a, depthWrite: a >= 1, side: a < 1 ? THREE.DoubleSide : THREE.FrontSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })); return basic.get(k); };
   const vm = {};
-  function vmat(k) {
-    if (vm[k]) return vm[k];
+  function vmat(k, sf) { // sf: the parts carry surface patterns, the layer of each one is in the attribute sfU
+    const id = sf ? k + '+' : k; if (vm[id]) return vm[id];
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: k === 'm' ? 0.32 : k === 'w' ? 0.55 : 0.62, metalness: k === 'm' ? 0.65 : 0 });
-    if (k === 'w') m.map = W('#ffffff').map; return (vm[k] = SC.patch(m));
+    if (k === 'w') m.map = W('#ffffff').map; if (sf) m.userData.surf = 0; return (vm[id] = SC.patch(m));
   }
+  const skin = (name, fn) => (SC.tx ? window.RE.tx(name, fn) : fn()); // parts that need their own surface rule
   function vbake(g) { // like K.bake, but every plain colour ends up in one mesh
     g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(), by = new Map(), out = new THREE.Group(), wood = W('#ffffff').map, v = new THREE.Vector3(), M = new THREE.Matrix4(), N = new THREE.Matrix3();
-    g.traverse((o) => { if (!o.isMesh || o.isInstancedMesh) return; const m = o.material, own = m.vertexColors || m.transparent || m.isMeshBasicMaterial || m.side !== THREE.FrontSide || (m.emissive && m.emissive.getHex()) || (m.map && m.map !== wood), k = own ? m : m.map ? vmat('w') : m.metalness > 0.4 ? vmat('m') : vmat('p'); (by.get(k) || by.set(k, []).get(k)).push(o); });
-    by.forEach((l, m) => {
+    g.traverse((o) => { if (!o.isMesh || o.isInstancedMesh) return; const m = o.material, own = m.vertexColors || m.transparent || m.isMeshBasicMaterial || m.side !== THREE.FrontSide || (m.emissive && m.emissive.getHex()) || (m.map && m.map !== wood), k = own ? m : m.map ? 'w' : m.metalness > 0.4 ? 'm' : 'p'; (by.get(k) || by.set(k, []).get(k)).push(o); });
+    by.forEach((l, k) => {
+      const sf = l.some((o) => o.material.userData.surf != null), m = typeof k === 'string' ? vmat(k, sf) : k;
+      if (sf) l.forEach(window.RE.sfFill);
       let nv = 0, ni = 0; l.forEach((o) => { const q = o.geometry; nv += q.attributes.position.count; ni += q.index ? q.index.count : q.attributes.position.count; });
-      const A = new Float32Array(nv * 3), B = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let a = 0, b = 0;
+      const A = new Float32Array(nv * 3), B = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), S = sf ? new Float32Array(nv * 3) : null; let a = 0, b = 0;
       l.forEach((o) => {
         const q = o.geometry, p = q.attributes.position, n = q.attributes.normal, u = q.attributes.uv, vc = q.attributes.color, c = o.material.color; M.multiplyMatrices(inv, o.matrixWorld); N.getNormalMatrix(M);
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M).toArray(A, (a + i) * 3); v.fromBufferAttribute(n, i).applyMatrix3(N).normalize().toArray(B, (a + i) * 3); if (u) { U[(a + i) * 2] = u.getX(i); U[(a + i) * 2 + 1] = u.getY(i); } if (vc) { C[(a + i) * 3] = vc.getX(i); C[(a + i) * 3 + 1] = vc.getY(i); C[(a + i) * 3 + 2] = vc.getZ(i); } else c.toArray(C, (a + i) * 3); }
+        if (S) { if (q.attributes.sfU) S.set(q.attributes.sfU.array.subarray(0, p.count * 3), a * 3); else for (let i = 0; i < p.count; i++) S[(a + i) * 3 + 2] = -1; }
         const k = q.index ? q.index.count : p.count; for (let i = 0; i < k; i++) I[b + i] = a + (q.index ? q.index.getX(i) : i); a += p.count; b += k;
       });
-      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(A, 3)); q.setAttribute('normal', new THREE.BufferAttribute(B, 3)); q.setAttribute('uv', new THREE.BufferAttribute(U, 2)); if (m.vertexColors) q.setAttribute('color', new THREE.BufferAttribute(C, 3)); q.setIndex(new THREE.BufferAttribute(I, 1));
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(A, 3)); q.setAttribute('normal', new THREE.BufferAttribute(B, 3)); q.setAttribute('uv', new THREE.BufferAttribute(U, 2)); if (m.vertexColors) q.setAttribute('color', new THREE.BufferAttribute(C, 3)); q.setIndex(new THREE.BufferAttribute(I, 1)); if (S) q.setAttribute('sfU', new THREE.BufferAttribute(S, 3));
       const me = new THREE.Mesh(q, m); me.userData.noBake = me.userData.owned = true; out.add(me);
     });
     return out;
@@ -179,9 +183,28 @@
 
   /* ---- swivel chair: E sits, A and D spin ---- */
   let ride = null; const UP = new THREE.Vector3(0, 1, 0);
+  /* playing with friends: one rider at a time; the chair itself moves like every other thing (net.js), here only who sits on it */
+  const riderOf = (r) => (ride && ride.rec === r ? (SC.net && SC.net.me) || 0 : r.data.rider || 0);
+  let chairs = []; const swivels = () => chairs; // found once: the friends look for theirs with every picture
+  SC.on('furnished', () => {
+    const F = SC.friends; if (!F || !F.sync) return;
+    chairs = [...SC.things.values()].filter((r) => r.type === 'of_swivel'); swivels().forEach((r) => F.sync('swivel:' + r.nid, () => riderOf(r), (v, from, reset) => {
+      if (!reset && !F.mayUse(v, riderOf(r), from)) return false; const other = v && v !== SC.net.me ? v : 0;
+      if (ride && ride.rec === r) { if (other) ride.lost = other; } else r.data.rider = other;
+      return true;
+    }));
+  });
+  if (SC.friends && SC.friends.poses) {
+    SC.friends.poses.push((p) => {
+      const r = swivels().find((r) => r.data.rider === p.id && !r.gone); if (!r) return null; const v = new THREE.Vector3(0, 0, 1); if (r.quat) v.applyQuaternion(r.quat); else v.applyAxisAngle(UP, r.rot * DEG);
+      return { sit: true, seatY: r.y + 0.46, x: r.x, z: r.z, yaw: Math.atan2(v.x, v.z) + PI };
+    });
+    SC.friends.gone.push((id) => swivels().forEach((r) => { if (!id || r.data.rider === id) r.data.rider = 0; }));
+  }
   function getOff(stay) { const r = ride; if (!r) return; ride = null; pl.eye = r.eye; if (!stay) { pl.pos.x = r.back.x; pl.pos.z = r.back.z; } if (r.rec.b) { r.rec.b.allowSleep = true; r.rec.b.wakeUp(); } }
   function rideHook(dt, f, s) {
     if (!ride) return false; const r = ride.rec, off = Math.hypot(pl.pos.x - ride.x, pl.pos.z - ride.z);
+    if (ride.lost) { r.data.rider = ride.lost; getOff(); SC.say('Somebody is using this'); return false; }
     if (r.gone || r === SC.held || off > 0.4 || Math.abs(pl.pos.y - ride.y) > 0.6) { getOff(true); return false; } if (Math.abs(f) > 0.3 || !pl.ground) { getOff(); return false; }
     ride.w += (s * 9 - ride.w) * Math.min(1, dt * (Math.abs(s) > 0.2 ? 1.3 : 0.7)); const d = -ride.w * dt; pl.yaw += d; ride.a += d; ride.turn += Math.abs(d); if (ride.turn > 2 * PI) { ride.turn = 0; if (Math.abs(ride.w) > 4) SC.sound('whoosh', { vol: Math.min(0.5, Math.abs(ride.w) / 16) }); }
     pl.pos.x = ride.x; pl.pos.z = ride.z; pl.vel.set(0, 0, 0); r.quat.setFromAxisAngle(UP, ride.a); r.obj.quaternion.copy(r.quat); r.obj.position.set(r.x, r.y, r.z);
@@ -190,7 +213,8 @@
   T('of_swivel', { label: 'Swivel chair', size: [0.58, 0.98, 0.58], colors: { main: '#2b2d33' }, mass: 9, shapes: (it, w, h) => [[0.46, 0.5, 0.46, 0, 0, 0], [0.42, h - 0.5, 0.08, 0, 0.5, -0.22]], build(g, w, h, d, S) {
     const m = S('main', { rough: 0.9 }), k = P('#1c1d20'); for (let i = 0; i < 5; i++) { const a = i * PI * 0.4; rod(g, [0, 0.1, 0], [Math.cos(a) * 0.25, 0.06, Math.sin(a) * 0.25], 0.016, k, 6); cyl(g, 0.026, 0.036, Math.cos(a) * 0.25, 0.027, Math.sin(a) * 0.25, k, { axis: 'x', seg: 8 }); }
     cyl(g, 0.024, 0.32, 0, 0.26, 0, MT('#8f9294'), { seg: 10 }); box(g, 0.46, 0.08, 0.46, 0, 0.42, 0, m); box(g, 0.05, 0.3, 0.02, 0, 0.42, -0.25, k); box(g, 0.42, 0.42, 0.06, 0, 0.56, -0.225, m, { rot: [-0.08, 0, 0] }); [-1, 1].forEach((s) => { box(g, 0.03, 0.18, 0.03, s * 0.255, 0.46, 0, k); box(g, 0.05, 0.025, 0.24, s * 0.255, 0.63, 0, k); });
-  }, tip: 'E: sit down, then A and D spin', use(r) {
+  }, tip: (r) => (r.data.rider ? 'Somebody is using this' : 'E: sit down, then A and D spin'), onGrab(r) { if (r.data.rider) { SC.say('Somebody is using this'); return false; } }, use(r) {
+    if (r.data.rider) { SC.say('Somebody is using this'); return; }
     if (ride || SC.held === r) return; if (pl.seat) SC.stand(); if (pl.hooks.indexOf(rideHook) < 0) pl.hooks.push(rideHook); SC.promote(r); const v = new THREE.Vector3(0, 0, 1).applyQuaternion(r.quat), up = new THREE.Vector3(0, 1, 0).applyQuaternion(r.quat); if (up.y < 0.8) { r.y = r.room.y || 0; SC.say('Chair back on its feet.'); }
     const a = Math.atan2(v.x, v.z); ride = { rec: r, x: r.x, z: r.z, y: pl.pos.y, a, w: 0, turn: 0, eye: pl.eye, back: pl.pos.clone() }; pl.eye = 1.2; pl.yaw = a + PI; pl.pos.x = r.x; pl.pos.z = r.z; SC.sound('sit', { vol: 0.5 }); SC.say('A and D: spin. W or S: get up.');
   } });
@@ -223,7 +247,7 @@
       if (o.sink != null) { const f = c.fix({ name: 'Water tap', obj: made((g) => cyl(g, 0.008, 0.17, 0, -0.085, 0, GLOW('#bfe3f5', 0.55), { seg: 6 })), boxes: [], pick: [0.2, 0.32, 0.3, 0, -0.2, -0.06], solid: false, tip: 'E: water', use(f) { f.on = !f.on; f.obj.visible = f.on; f.snd('water', 0.6); if (f.on) SC.after(5, () => { f.on = false; f.obj.visible = false; }); const u = SC.held; if (u && u.type === 'of_cup' && !u.it.props.f) swap(u, 'of_cup', { colors: u.it.colors, props: { f: 2 }, name: 'Cup of water' }); } }, p(o.sink, -0.04, h + 0.19), rot); f.obj.visible = false; } return q; };
     // open shelf; fill: one letter per board from the bottom: b binders, k books, c cartons, . empty
     const BIND = ['#2f66a8', '#b8372e', '#2d8a48', '#e0a52c', '#4a4d52', '#7b4b94'];
-    c.shelf = (x, z, rot, o) => { o = Object.assign({ w: 1, h: 2, d: 0.34, n: 5, col: '#d8c3a0', fill: 'cbbkk' }, o); const { w, h, d, n } = o, bx = [[w, h, 0.015, 0, 0, -d / 2 + 0.008], [0.025, h, d, -w / 2 + 0.012, 0, 0], [0.025, h, d, w / 2 - 0.012, 0, 0]], ys = [], m = o.metal ? MT('#9aa0a4') : W(o.col), q = R.rng;
+    c.shelf = (x, z, rot, o) => { o = Object.assign({ w: 1, h: 2, d: 0.34, n: 5, col: '#d8c3a0', fill: 'cbbkk' }, o); const { w, h, d, n } = o, bx = [[w, h, 0.015, 0, 0, -d / 2 + 0.008], [0.025, h, d, -w / 2 + 0.012, 0, 0], [0.025, h, d, w / 2 - 0.012, 0, 0]], ys = [], m = o.metal ? skin('mod:offices-steel', () => SC.tx ? K.mat('#9aa0a4', { rough: 0.45, metal: 0.4 }) : MT('#9aa0a4')) : W(o.col) /* painted steel: brushed streaks on big boards would shimmer */, q = R.rng;
       const p = c.at(x, o.y || 0, z, rot, (g) => { bx.forEach((b) => box(g, ...b, m)); for (let i = 0; i <= n; i++) { const y = i === n ? h - 0.025 : 0.05 + i * (h - 0.05) / n; box(g, w - 0.05, 0.022, d - 0.01, 0, y, 0, m); bx.push([w - 0.05, 0.022, d, 0, y, 0]); if (i < n) ys.push(y + 0.022); }
         const gap = (h - 0.05) / n - 0.03; ys.forEach((y, i) => { const k = o.fill[i] || '.', a = -w / 2 + 0.03; if (k === '.') return; let u = a, end = w / 2 - 0.03; const part = o.part && o.part[i]; if (part) end = a + (w - 0.06) * part;
           if (k === 'c') { const t = Math.max(1, Math.round((end - a) / 0.42)), cw = (end - a) / t; for (let j = 0; j < t; j++) { const ch = gap * (0.6 + 0.35 * q()); box(g, cw - 0.03, ch, d - 0.05, a + cw * (j + 0.5), y, 0, P(['#b98d5b', '#c49a68', '#a97f50'][Math.floor(q() * 3)])); box(g, 0.05, ch + 0.003, d - 0.046, a + cw * (j + 0.5), y, 0, P('#d8bd8d')); } }
@@ -231,11 +255,11 @@
           bx.push([end - a, gap * 0.9, d - 0.06, (a + end) / 2, y, 0]); }); });
       bx.forEach((b) => SC.solidAt(R.x0 + x, R.y0 + (o.y || 0), R.z0 + z, rot, b)); const s = (i, lx, lz) => { const a = p(lx, lz || 0.02); a[1] = (o.y || 0) + ys[i]; return a; }; s.rot = rot; s.top = (lx) => { const a = p(lx, 0); a[1] = (o.y || 0) + h; return a; }; return s; };
     c.pic = (x, y, z, rot, n, w, h, frame) => c.at(x, y, z, rot, (g) => { if (frame !== null) box(g, w + 0.05, h + 0.05, 0.02, 0, -h / 2 - 0.025, 0.012, P(frame || '#2a2724')); pr(g, w, h, 0, 0, frame === null ? 0.006 : 0.024, n); });
-    c.radiator = (x, z, rot, w) => c.at(x, 0.12, z, rot, (g) => { const m = P('#efeeea'), n = Math.round(w / 0.09); for (let i = 0; i < n; i++) box(g, w / n - 0.02, 0.58, 0.07, -w / 2 + w * (i + 0.5) / n, 0, 0.05, m); box(g, w, 0.05, 0.05, 0, 0.04, 0.05, m); box(g, w, 0.05, 0.05, 0, 0.49, 0.05, m); }, [[w, 0.58, 0.1, 0, 0, 0.05]]);
+    c.radiator = (x, z, rot, w) => c.at(x, 0.12, z, rot, (g) => skin('mod:offices-steel', () => { const m = P('#efeeea'), n = Math.round(w / 0.09); for (let i = 0; i < n; i++) box(g, w / n - 0.02, 0.58, 0.07, -w / 2 + w * (i + 0.5) / n, 0, 0.05, m); box(g, w, 0.05, 0.05, 0, 0.04, 0.05, m); box(g, w, 0.05, 0.05, 0, 0.49, 0.05, m); }), [[w, 0.58, 0.1, 0, 0, 0.05]]);
     c.boards = (x0, z0, x1, z1, y, h, col) => c.at((x0 + x1) / 2, y, (z0 + z1) / 2, 0, (g) => box(g, x1 - x0, h, z1 - z0, 0, 0, 0, P(col)));
 
     /* ---- a bank of drawers: one instanced mesh ---- */
-    c.drawers = (x, z, rot, o) => {
+    c.drawers = (x, z, rot, o) => skin('mod:offices-cabinet', () => {
       o = Object.assign({ rows: 4, cols: 1, w: 0.46, h: 1.3, d: 0.6, body: '#9ba1a4', front: '#b4b9bb', y: 0, name: 'Filing cabinet' }, o); const { rows, cols, w, h, d } = o, cw = w / cols, dh = (h - 0.05) / rows, op = d * 0.72, n = rows * cols, k = new Float32Array(n), tgt = new Uint8Array(n), stuff = o.stuff || {}, inside = {};
       c.at(x, o.y, z, rot, (g) => { const m = P(o.body); box(g, w, h, 0.015, 0, 0, -d / 2 + 0.008, m); for (let i = 0; i <= cols; i++) box(g, 0.018, h, d - 0.02, clamp(-w / 2 + i * cw, -w / 2 + 0.009, w / 2 - 0.009), 0, -0.01, m); for (let i = 0; i <= rows; i++) box(g, w, i ? 0.02 : 0.03, d - 0.02, 0, i === rows ? h - 0.02 : i * dh, -0.01, m); });
       const one = made((g) => { const m = P(o.front), q = P('#8b9194'); box(g, cw - 0.012, dh - 0.012, 0.018, 0, 0.012, 0, m); box(g, 0.11, 0.014, 0.022, 0, dh * 0.62, 0.02, P('#3a3d40')); box(g, 0.08, 0.03, 0.004, 0, dh * 0.76, 0.011, P('#f6f4ee')); const L = d - 0.08; box(g, cw - 0.05, 0.008, L, 0, 0.035, -L / 2, q); [-1, 1].forEach((s) => box(g, 0.008, dh * 0.6, L, s * (cw / 2 - 0.03), 0.035, -L / 2, q)); if (o.files !== false && dh > 0.25) for (let i = 0; i < 8; i++) box(g, cw - 0.09, dh * (0.6 + 0.05 * (i % 3)), 0.012, 0, 0.045, -0.06 - i * L / 9, P(['#d8b36a', '#7fa8c9', '#c98f7f', '#9bbf8a'][i % 4])); }).children[0];
@@ -247,7 +271,7 @@
         const i = idx(a), X = cx(i), Y = cy(i), go = tgt[i] ? 0 : 1, area = [X - cw / 2, Y, d / 2, X + cw / 2, Y + dh + 0.05, d / 2 + op]; if (!go) inside[i] = c.stash(f, area); tgt[i] = go; f.setBoxes(boxes()); f.snd(go ? 'door' : 'doorclose', 0.35);
         const k0 = k[i]; SC.animate(0.4, (q) => { k[i] = k0 + (go - k0) * q; draw(i); }, () => { if (!go) return; if (inside[i]) { c.unstash(f, inside[i]); inside[i] = null; } const s = stuff[i]; if (s) { stuff[i] = null; if (s.t) { const p = f.at(X, Y + 0.075 + (o.files !== false && dh > 0.25 ? dh * 0.6 : 0), d / 2 + op * 0.45); SC.spawn(s.t, p[0], p[1], p[2], s.o); } if (s.say) SC.say(s.say); } });
       } }, [x, o.y, z], rot); f.top = (lx, lz) => { const p = loc(x, o.y, z, rot)(lx, lz); p[1] = o.y + h; return p; }; f.k = k; return f;
-    };
+    });
 
     /* ---- desk machines ---- */
     c.pc = (p, rot, o) => {
@@ -341,8 +365,8 @@
 
     /* ---- living things ---- */
     c.plant = (x, z, s, kind) => {
-      s = s || 1; c.at(x, 0, z, 0, (g) => { cyl(g, 0.13 * s, 0.28 * s, 0, 0.14 * s, 0, P(['#b5623c', '#e6e3db', '#3b5d73'][kind || 0]), { seg: 14, r2: 0.17 * s }); cyl(g, 0.155 * s, 0.01, 0, 0.275 * s + 0.003, 0, P('#3b2a1c'), { seg: 14 }); }, [[0.28 * s, 0.3 * s, 0.28 * s, 0, 0, 0]]);
-      const o = new THREE.Group(), lf = made((g) => { const q = SC.rng(11 + (kind || 0)); for (let i = 0; i < 16; i++) { const a = i * 2.4, t = 0.35 + 0.65 * q(), r = 0.1 + 0.14 * (1 - t * 0.5), y = 0.18 + t * 0.55; rod(g, [0, 0, 0], [Math.cos(a) * r, y, Math.sin(a) * r], 0.005, P('#4f7a35'), 4); const e = sub(g, Math.cos(a) * r, y, Math.sin(a) * r, 0, -a, 0); sphere(e, 0.1, 0.05, -0.01, 0, P(i % 3 ? '#3f8a3f' : '#5aa04a'), { scale: [1, 0.12, 0.45], rot: [0, 0, -0.5] }); } }), fl = made((g) => { for (let i = 0; i < 7; i++) { const a = i * 0.9, y = 0.42 + (i % 3) * 0.14; for (let k = 0; k < 5; k++) sphere(g, 0.018, Math.cos(a) * 0.17 + Math.cos(k * 1.26) * 0.022, y + Math.sin(k * 1.26) * 0.022, Math.sin(a) * 0.17, P('#e0568a')); sphere(g, 0.014, Math.cos(a) * 0.17, y, Math.sin(a) * 0.17 + 0.008, P('#f5cf3d')); } }); fl.visible = false; o.add(lf, fl); o.position.y = 0; const inner = new THREE.Group(); inner.add(o); o.position.y = 0.27 * s; o.scale.setScalar(s * 0.9); let n = 0;
+      s = s || 1; c.at(x, 0, z, 0, (g) => skin('mod:offices-pot', () => { cyl(g, 0.13 * s, 0.28 * s, 0, 0.14 * s, 0, P(['#b5623c', '#e6e3db', '#3b5d73'][kind || 0]), { seg: 14, r2: 0.17 * s }); cyl(g, 0.155 * s, 0.01, 0, 0.275 * s + 0.003, 0, P('#3b2a1c'), { seg: 14 }); }), [[0.28 * s, 0.3 * s, 0.28 * s, 0, 0, 0]]);
+      const o = new THREE.Group(), lf = made((g) => skin('mod:offices-plain', () => { const q = SC.rng(11 + (kind || 0)); for (let i = 0; i < 16; i++) { const a = i * 2.4, t = 0.35 + 0.65 * q(), r = 0.1 + 0.14 * (1 - t * 0.5), y = 0.18 + t * 0.55; rod(g, [0, 0, 0], [Math.cos(a) * r, y, Math.sin(a) * r], 0.005, P('#4f7a35'), 4); const e = sub(g, Math.cos(a) * r, y, Math.sin(a) * r, 0, -a, 0); sphere(e, 0.1, 0.05, -0.01, 0, P(i % 3 ? '#3f8a3f' : '#5aa04a'), { scale: [1, 0.12, 0.45], rot: [0, 0, -0.5] }); } })), fl = made((g) => skin('mod:offices-plain', () => { for (let i = 0; i < 7; i++) { const a = i * 0.9, y = 0.42 + (i % 3) * 0.14; for (let k = 0; k < 5; k++) sphere(g, 0.018, Math.cos(a) * 0.17 + Math.cos(k * 1.26) * 0.022, y + Math.sin(k * 1.26) * 0.022, Math.sin(a) * 0.17, P('#e0568a')); sphere(g, 0.014, Math.cos(a) * 0.17, y, Math.sin(a) * 0.17 + 0.008, P('#f5cf3d')); } })); fl.visible = false; o.add(lf, fl); o.position.y = 0; const inner = new THREE.Group(); inner.add(o); o.position.y = 0.27 * s; o.scale.setScalar(s * 0.9); let n = 0;
       return c.fix({ name: 'Plant', obj: inner, boxes: [], pick: [0.42 * s, 1.0 * s, 0.42 * s, 0, 0, 0], solid: false, tip: () => (SC.held && (SC.held.type === 'of_can' || SC.held.it.props.f === 2) ? 'E: water it' : 'Needs water: bring a watering can or a cup of water'), use(f) { const h = SC.held; if (!h || !(h.type === 'of_can' || (h.type === 'of_cup' && h.it.props.f === 2))) { f.snd('swish', 0.4); SC.animate(0.5, (k) => { o.rotation.z = Math.sin(k * PI * 4) * 0.05 * (1 - k); }); return; } if (h.type === 'of_cup') swap(h, 'of_cup', { colors: h.it.colors, props: { f: 0 }, name: 'Empty cup' }); f.snd('water', 0.6); n++; f.watered = n; const a = o.scale.x, b = Math.min(1.25, a + 0.09) * 1; SC.animate(1.2, (k) => { o.scale.setScalar(a + (b - a) * k); }); if (n === 3) { fl.visible = true; SC.say('It is in flower!'); } else SC.say(n < 3 ? 'The plant grows a little.' : 'The plant is very happy.'); } }, [x, 0, z], 0);
     };
     c.aqua = (p, rot, w) => {
@@ -541,7 +565,7 @@
   });
   fill('G-274B', (c) => { // the star room: student council
     c.football(1.75, 3.0, 90); c.stage(0.4, 1.5, 125); [['#e07a1c', 0.7, 5.9, 150], ['#2f80bd', 1.75, 6.2, 180], ['#8a4b94', 2.8, 5.9, 210], ['#e07a1c', 3.0, 4.75, 250]].forEach(([k, x, z, r]) => c.put('of_beanbag', [x, 0, z], r, { colors: { main: k } }));
-    c.at(1.75, 0, 5.45, 0, (g) => cyl(g, 1.15, 0.012, 0, 0.006, 0, P('#4a3a6b'), { seg: 28 })); c.table(1.75, 5.25, 0, { w: 0.6, d: 0.6, h: 0.36, top: '#e0c08a' }); c.put('of_cup', [1.65, 0.36, 5.2], 0, { colors: CUP[1], props: { f: 2 } }); c.put('pingpong_ball', [1.9, 0.36, 5.3], 0);
+    c.at(1.75, 0, 5.45, 0, (g) => skin('mod:offices-rug', () => cyl(g, 1.15, 0.012, 0, 0.006, 0, P('#4a3a6b'), { seg: 28 }))); c.table(1.75, 5.25, 0, { w: 0.6, d: 0.6, h: 0.36, top: '#e0c08a' }); c.put('of_cup', [1.65, 0.36, 5.2], 0, { colors: CUP[1], props: { f: 2 } }); c.put('pingpong_ball', [1.9, 0.36, 5.3], 0);
     c.board(0.01, 1.55, 4.6, 90, 1.5); c.pic(3.49, 1.7, 3.0, 270, 'film', 0.7, 1.0, null); c.pic(3.49, 1.7, 4.1, 270, 'p3', 0.9, 0.63); c.pic(0.01, 1.75, 3.0, 90, 'cork', 1.3, 0.71, '#c98f4e'); const s = c.shelf(3.32, 1.2, 270, { w: 1.3, h: 1.1, d: 0.3, n: 3, fill: 'ck.', part: [1, 0.5, 0], col: '#e8b23d' }); c.radio(s.top(0.3), 270); c.put('of_trophy', s.top(-0.3), 270); c.put('phone', s(2, 0), 270); c.put('book', s(2, -0.35), 270);
     c.at(1.75, 2.5, 6.0, 0, (g) => { ['#e8b23d', '#c0392b', '#2f80bd', '#2d8a48', '#e07a1c'].forEach((k, i) => cyl(g, 0.09, 0.012, -1.4 + i * 0.7, 0.02 - Math.sin((i + 0.5) / 5 * PI) * 0.12, 0, P(k), { axis: 'z', seg: 5 })); for (let i = 0; i < 8; i++) rod(g, [-1.72 + i * 0.43, 0.2 - Math.sin(i / 8 * PI) * 0.13, 0], [-1.72 + (i + 1) * 0.43, 0.2 - Math.sin((i + 1) / 8 * PI) * 0.13, 0], 0.004, P('#eeeeee'), 4); });
   });
@@ -555,7 +579,7 @@
     const d = c.desk(1.15, 0.6, 0, { w: 1.4, d: 0.7, back: false, stuff: { 0: { t: 'of_letter' } } }); c.put('of_swivel', [1.15, 0, 1.4], 180, { colors: { main: '#4f7a5b' } }); c.pc(d(0.1, -0.12), 0, { list: ['boot', 'fish', 'mail', 'cat'], on: 1 }); c.phone(d(-0.5, 0), 0); c.lamp(d(0.6, -0.12), 0);
     c.at(3.1, 0, 0.27, 0, (g) => { box(g, 1.2, 0.72, 0.44, 0, 0, 0, W('#c79b63')); [-0.3, 0.3].forEach((x) => { box(g, 0.56, 0.6, 0.012, x, 0.06, 0.222, W('#d9b07a')); box(g, 0.1, 0.012, 0.02, x, 0.58, 0.234, MT()); }); }, [[1.2, 0.72, 0.46, 0, 0, 0]]); c.aqua([3.1, 0.72, 0.26], 0, 1.0);
     c.put('sofa2', [2.9, 0, 3.95], 180); c.put('armchair', [1.3, 0, 3.5], 130); c.table(2.55, 2.9, 0, { w: 0.8, d: 0.5, h: 0.42 }); c.cradle([2.35, 0.42, 2.9], 0); c.hourglass([2.75, 0.42, 2.95], 0);
-    c.at(0, 0, 0, 0, (g) => box(g, 2.6, 0.008, 1.7, 2.5, 0, 3.0, P('#7fa08f'))); c.plant(0.4, 4.0, 1.1, 1); c.plant(4.4, 0.45, 0.95, 0); c.put('of_can', [0.85, 0, 4.1], 0); c.pic(2.9, 1.75, 4.39, 180, 'p0', 1.1, 0.77); c.pic(4.79, 1.65, 1.6, 270, 'p2', 0.8, 0.56);
+    c.at(0, 0, 0, 0, (g) => skin('mod:offices-rug', () => box(g, 2.6, 0.008, 1.7, 2.5, 0, 3.0, P('#7fa08f')))); c.plant(0.4, 4.0, 1.1, 1); c.plant(4.4, 0.45, 0.95, 0); c.put('of_can', [0.85, 0, 4.1], 0); c.pic(2.9, 1.75, 4.39, 180, 'p0', 1.1, 0.77); c.pic(4.79, 1.65, 1.6, 270, 'p2', 0.8, 0.56);
     const GOOD = ['You are doing better than you think.', 'A break is also work.', 'It is fine to ask. It is always fine to ask.', 'One step at a time also gets you upstairs.', 'Today somebody was glad to see you.', 'Mistakes are practice in disguise.']; const j = [2.55, 0.42, 2.78]; c.at(...j, 0, (g) => { cyl(g, 0.045, 0.1, 0, 0.05, 0, GL(), { seg: 12 }); for (let i = 0; i < 9; i++) box(g, 0.03, 0.012, 0.02, Math.cos(i * 2) * 0.02, 0.008 + i * 0.009, Math.sin(i * 2) * 0.02, P(['#e8b23d', '#d9534f', '#3b78b5'][i % 3]), { rot: [0, i, 0] }); }); c.fix({ name: 'Jar of good words', boxes: [[0.1, 0.11, 0.1, 0, 0, 0]], tip: 'E: draw one', use(f) { f.snd('paper', 0.5); f.text = any(GOOD); SC.say(f.text, 5); } }, j, 0);
   });
   fill('F-ZBO', (c, R) => { // teachers' room
@@ -571,14 +595,14 @@
     const a = c.desk(5.35, 8.0, 180, { w: 1.5, d: 0.7, back: false, stuff: { 0: { t: 'pen' }, 1: { say: 'Three hundred red pens. All dry.' } } }), b = c.desk(6.95, 8.0, 180, { w: 1.5, d: 0.7, back: false, side: -1 }); void a; void b; c.pc(place(5.35, 8.15), 180, { list: ['boot', 'mail', 'cat', 'update'], kb: false }); c.pc(place(6.95, 8.15), 180, { list: ['boot', 'table', 'pong', 'love'], kb: false, on: 2 }); [5.35, 6.95].forEach((x) => { c.put('of_keyboard', [x, 0.74, 7.85], 180); c.put('of_mouse', [x - 0.32, 0.74, 7.85], 180); c.put('of_swivel', [x, 0, 7.25], 0, { colors: { main: x < 6 ? '#2f66a8' : '#2b2d33' } }); }); c.phone([6.35, 0.74, 8.1], 180);
     c.copier(8.55, 8.05, 180); c.shredder(9.55, 7.9, 270); c.table(9.5, 6.4, 270, { w: 0.8, d: 0.5 }); c.put('papers', [9.5, 0.74, 6.55], 90); c.put('stapler', [9.5, 0.74, 6.2], 90); c.put('scissors', [9.55, 0.74, 6.33], 40);
     // sofa corner by the windows
-    c.put('sofa2', [1.6, 0, 0.55], 0); c.put('armchair', [0.6, 0, 1.75], 90); c.table(1.7, 1.75, 0, { w: 0.9, d: 0.55, h: 0.42 }); c.radio([1.95, 0.42, 1.75], 0); c.put('book', [1.45, 0.42, 1.7], 25); c.at(1.7, 0, 1.6, 0, (g) => box(g, 2.4, 0.008, 1.9, 0, 0, 0, P('#b5623c'))); c.plant(0.4, 0.4, 1.1, 1); c.plant(3.3, 0.42, 1, 0); c.put('of_can', [3.75, 0, 0.35], 0); c.radiator(5.4, 0.02, 0, 1.8); c.radiator(0.02, 5.2, 90, 1.8);
+    c.put('sofa2', [1.6, 0, 0.55], 0); c.put('armchair', [0.6, 0, 1.75], 90); c.table(1.7, 1.75, 0, { w: 0.9, d: 0.55, h: 0.42 }); c.radio([1.95, 0.42, 1.75], 0); c.put('book', [1.45, 0.42, 1.7], 25); c.at(1.7, 0, 1.6, 0, (g) => skin('mod:offices-rug', () => box(g, 2.4, 0.008, 1.9, 0, 0, 0, P('#b5623c')))); c.plant(0.4, 0.4, 1.1, 1); c.plant(3.3, 0.42, 1, 0); c.put('of_can', [3.75, 0, 0.35], 0); c.radiator(5.4, 0.02, 0, 1.8); c.radiator(0.02, 5.2, 90, 1.8);
     c.pic(6.2, 1.85, 8.39, 180, 'cork', 1.9, 1.04, '#c98f4e'); c.calendar(4.05, 1.65, 8.39, 180); c.pic(9.79, 1.75, 6.4, 270, 'p1', 1, 0.7); c.at(9.79, 2.55, 4.5, 270, (g) => pr(g, 0.36, 0.36, 0, 0, 0.01, 'clock'));
   });
   const BINDc = ['#2f66a8', '#b8372e', '#2d8a48', '#e0a52c', '#4a4d52', '#7b4b94'], place = (x, z) => [x, 0.74, z];
 
   /* ---- administration corridor: black wall with the orange tree, photos 189 to 192 ---- */
   SC.plan.door('F-ADMg', -4.6, -2.9, 'x', 1.7, 'fire', { open: true, wall: true, into: -1 });
-  fill('F-ADM', (c) => {
+  fill('F-ADM', (c) => skin('mod:offices-wall', () => {
     const O = '#e58a1c', CR = '#dcd5c9'; // tree on the west wall between the glass doors (local z 13.1) and the white door (z 14.95)
     c.at(0.006, 0, 13.92, 90, (g) => { // local x runs north to the right
       const m = P(O), T1 = 0.006, bar = (x0, y0, x1, y1) => { x0 *= 0.9; x1 *= 0.9; const L = Math.hypot(x1 - x0, y1 - y0); box(g, 0.045, L, T1, (x0 + x1) / 2, (y0 + y1) / 2 - L / 2, T1 / 2, m, { rot: [0, 0, -Math.atan2(x1 - x0, y1 - y0)] }); }, dot = (x, y, r) => { cyl(g, r, T1, x * 0.9, y, T1 / 2, m, { axis: 'z', seg: 24 }); };
@@ -593,5 +617,5 @@
     c.pic(1.7, 1.55, 15.99, 180, 'cork', 1.2, 0.72, '#c98f4e'); c.slot(0.6, 0.95, 15.99, 180, 'l2');
     c.at(0.014, 1.5, 12.62, 90, () => {}); c.put('bench_black', [2.52, 0, 8.6], 270); c.put('bench_black', [2.52, 0, 5.4], 270); c.pic(2.79, 1.7, 8.6, 270, 'p2', 1.2, 0.85); c.pic(2.79, 1.7, 5.4, 270, 'p3', 1.2, 0.85); c.pic(0.014, 1.75, 5.2, 90, 'p0', 1.2, 0.85); c.pic(0.014, 1.75, 2.6, 90, 'map', 1.4, 1); c.pic(0.014, 1.65, 9.6, 90, 'tea', 0.55, 0.78, null);
     const s = c.shelf(1.4, 0.19, 0, { w: 1.8, h: 1.1, d: 0.32, n: 3, fill: 'bk.', part: [1, 0.6, 0], col: '#8a5a34' }); [-0.6, 0, 0.6].forEach((x, i) => c.put('of_trophy', s.top(x), 0, { colors: { main: i === 1 ? '#d9a62e' : '#c4c8ca' } })); c.pic(1.4, 1.85, 0.01, 0, 'p1', 1, 0.7); c.plant(0.4, 0.95, 1.1, 1); c.cooler(2.6, 1.0, 270); c.plant(2.4, 11.45, 0.8, 0);
-  });
+  }));
 })();

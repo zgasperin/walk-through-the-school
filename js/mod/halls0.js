@@ -3,8 +3,9 @@
   const SC = window.SC, K = SC.K, PI = Math.PI, RED = '#b3231f';
   const TURN = { n: 0, w: 90, s: 180, e: 270 };
   const grain = () => K.canvasTex('halls0:grain', 512, 256, (c, W, H) => { const r = SC.rng(77); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); for (let i = 0; i < 260; i++) { c.fillStyle = r() < 0.6 ? `rgba(90,50,15,${0.03 + r() * 0.07})` : 'rgba(255,235,200,.10)'; c.fillRect(r() * W, 0, 1 + r() * 3, H); } }, true);
+  const wood = (c, rough) => K.mat(c, SC.tx ? { rough, tex: 'wood' } : { rough, map: grain() }); // the surface pattern brings its own grain
   const M = {
-    wood: () => K.mat('#a56a2e', { rough: 0.45, map: grain() }), wood2: () => K.mat('#a9702f', { rough: 0.6, map: grain() }), black: () => K.mat('#1d1a19', { rough: 0.5 }), orange: () => K.mat('#e07a1c', { rough: 0.6 }),
+    wood: () => wood('#a56a2e', 0.45), wood2: () => wood('#a9702f', 0.6), black: () => K.mat('#1d1a19', { rough: 0.5 }), orange: () => K.mat('#e07a1c', { rough: 0.6 }),
     grey: () => K.mat('#cfd0cb', { rough: 0.7 }), white: () => K.mat('#e8e6e0', { rough: 0.75 }), cream: () => K.mat('#dccbb0', { rough: 0.4 }), blue: () => K.mat('#2f80bd', { rough: 0.6 }), green: () => K.mat('#1f4a33', { rough: 0.5 }),
     cork: () => K.mat('#b98444', { rough: 0.95, tex: 'speckle' }), dark: () => K.mat('#262b30', { rough: 0.12, metal: 0.2 }), chrome: () => K.mat('#c3c9cc', { rough: 0.2, metal: 0.8 }), china: () => K.mat('#f3f3f0', { rough: 0.12 }), pipe: () => K.mat('#d9d6cc', { rough: 0.5 }), yellow: () => K.mat('#c9b52a', { rough: 0.7 }), red: () => K.mat(RED, { rough: 0.6 }),
   };
@@ -23,7 +24,7 @@
   const shades = new Map(), tinted = new Map(); let palMat = null, palTex = null, palCtx = null;
   function shade(m) { // number of the field with this colour in a 16 x 16 palette
     if (shades.has(m)) return shades.get(m);
-    if (!palMat) { const c = document.createElement('canvas'); c.width = c.height = 64; palCtx = c.getContext('2d'); palTex = new THREE.CanvasTexture(c); palTex.encoding = THREE.sRGBEncoding; palTex.magFilter = palTex.minFilter = THREE.NearestFilter; palTex.generateMipmaps = false; palMat = K.mat('#ffffff', { map: palTex, rough: 0.55 }); }
+    if (!palMat) { const c = document.createElement('canvas'); c.width = c.height = 64; palCtx = c.getContext('2d'); palTex = new THREE.CanvasTexture(c); palTex.encoding = THREE.sRGBEncoding; palTex.magFilter = palTex.minFilter = THREE.NearestFilter; palTex.generateMipmaps = false; palMat = window.RE.sfShare(K.mat('#ffffff', { map: palTex, rough: 0.55 })); }
     const i = shades.size; shades.set(m, i); palCtx.fillStyle = '#' + m.color.clone().convertLinearToSRGB().getHexString(); palCtx.fillRect((i % 16) * 4, (i >> 4) * 4, 4, 4); palTex.needsUpdate = true; return i;
   }
   function scene(R, draw, boxes) {
@@ -32,7 +33,7 @@
         const m = o.material; if (!o.isMesh || m.map || m.transparent || m.metalness > 0.55 || m === M.dark()) return;
         const i = shade(m), key = o.geometry.uuid + i; let q = tinted.get(key);
         if (!q) { q = o.geometry.clone(); const u = q.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, (i % 16 + 0.5) / 16, 1 - ((i >> 4) + 0.5) / 16); if (/^(Box|Cylinder|Sphere)/.test(o.geometry.type)) tinted.set(key, q); }
-        o.geometry = q; o.material = palMat;
+        o.geometry = q; window.RE.sfPart(o, m.userData.surf); o.material = palMat;
       });
     }, boxes);
   }

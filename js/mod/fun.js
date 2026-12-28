@@ -146,7 +146,10 @@
 
   /* ======================= gadgets in the hand ======================= */
   const NAMES = [null, 'Ball popper. R or click: shoot foam balls', 'Grabber. R or click: pull something to you']; let gad = 0, hands = [], kick = 0, cord = null, pull = null, firing = false, fireT = 0;
-  function handMake() {
+  function handMake() { // toys made while playing get their surface patterns here
+    if (!SC.tx) return handBuild(); window.RE.tx('mod:fun-gadget', handBuild); hands.forEach((o) => { if (o) window.RE.sfFill(o); }); window.RE.sfFill(cord);
+  }
+  function handBuild() {
     const A = new THREE.Group(), g = new THREE.Group(), aqua = K.mat('#27b5ac', { rough: 0.4 }), or = K.mat('#f28a1d', { rough: 0.4 }), ye = K.mat('#f6cf2f', { rough: 0.45 }); // a big toy trumpet with a see-through dome full of balls
     K.cyl(g, 0.045, 0.2, 0, 0, 0, aqua, { axis: 'z', seg: 14 }); K.cyl(g, 0.045, 0.09, 0, 0, -0.14, or, { seg: 16, r2: 0.09, rot: [-PI / 2, 0, 0] }); K.torus(g, 0.088, 0.012, 0, 0, -0.185, ye); K.cyl(g, 0.02, 0.09, 0, -0.08, 0.05, ye, { seg: 10 }); K.sphere(g, 0.026, 0, -0.13, 0.05, or); K.cyl(g, 0.03, 0.03, 0, 0.055, 0.01, ye, { seg: 12 });
     [[0, 0.09, 0], [0.028, 0.1, 0.02], [-0.028, 0.105, 0.012], [0.006, 0.118, -0.018], [0.008, 0.125, 0.032]].forEach(([x, y, z], i) => K.sphere(g, 0.02, x, y, z, K.mat(COL[i], { rough: 0.8 }))); K.sphere(g, 0.062, 0, 0.115, 0.01, K.mat('#dff3f6', { rough: 0.05, opacity: 0.28 })); A.add(K.bake(g));
@@ -188,8 +191,55 @@
   // o: {name, mode 'chair'|'board'|'push', x,y,z,rot, build(g) or obj, boxes, cir:[[offset along the front, radius]], off (distance rider -> vehicle), eye, max, imp, drag, turn, top, tips}
   function vehicle(o) {
     const v = Object.assign({ vx: 0, vz: 0, w: 0, off: 0, lean: 0, top: 0.9, e: 0.35, pushT: 0, snd: 0 }, o), obj = new THREE.Group(), inner = (v.inner = new THREE.Group()); let b = o.obj; if (!b) { const g = new THREE.Group(); o.build(g); b = K.bake(g); } inner.add(b); obj.add(inner);
-    v.f = SC.fixture({ name: o.name, x: o.x, y: o.y, z: o.z, rot: o.rot, obj, boxes: o.boxes, tip: () => (v.fallen ? 'E: set it up again' : o.tip), use: () => mount(v), hit: (f, r, s) => { if (!r.b || v === riding) return; const k = r.mass / (r.mass + v.kg) * 0.8; v.vx += r.b.velocity.x * k; v.vz += r.b.velocity.z * k; } }); v.f.veh = v; SC.scene.add(obj); vehicles.push(v); return v;
+    v.f = SC.fixture({ name: o.name, x: o.x, y: o.y, z: o.z, rot: o.rot, obj, boxes: o.boxes, tip: () => (v.remote ? 'Somebody is using this' : v.fallen ? 'E: set it up again' : o.tip), use: () => (v.remote ? SC.say('Somebody is using this') : mount(v)), hit: (f, r, s) => { if (!r.b || v === riding || v.remote) return; const k = r.mass / (r.mass + v.kg) * 0.8; v.vx += r.b.velocity.x * k; v.vz += r.b.velocity.z * k; } }); v.f.veh = v; SC.scene.add(obj); vehicles.push(v); return v;
   }
+  /* ---------- playing with friends: where each vehicle is and who rides it is the same for everybody ----------
+     [rider id or 0, x, y, z, heading in degrees, fallen, lean, handle tilt]. v.remote = the friend who rides it, v.net = what came last from outside (null: it is moved here). */
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const stateOf = (v) => v.net || [riding === v ? (SC.net && SC.net.me) || 0 : 0, r2(v.f.x), r2(v.f.y), r2(v.f.z), r2(v.f.rot % 360), v.fallen ? 1 : 0, r2(v.inner.rotation.z), r2(v.inner.rotation.x)];
+  function fromNet(v, s, from, reset) {
+    const F = SC.friends; if (!Array.isArray(s) || s.length !== 8 || !s.slice(1).every((n) => typeof n === 'number' && isFinite(n)) || Math.abs(s[1]) > 200 || s[2] < -6 || s[2] > 12 || Math.abs(s[3]) > 200 || Math.abs(s[4]) > 360 || Math.abs(s[6]) > 2 || Math.abs(s[7]) > 1) return false;
+    if (!reset && !F.mayUse(s[0], riding === v ? SC.net.me : v.remote, from)) return false;
+    const rider = s[0] && s[0] !== SC.net.me ? s[0] : 0;
+    if (riding === v) { if (!rider) return true; v.lost = s; return true; } // somebody else was first
+    const o = v.f.obj, was = { x: o.position.x, y: o.position.y, z: o.position.z }, changed = rider !== (v.remote || 0);
+    v.net = s; v.remote = rider || null; v.vx = v.vz = v.w = 0; v.live = false; v.join = null; v.fallen = !!s[5];
+    v.f.rot = s[4]; sync(v, s[1], s[2], s[3], true); v.inner.rotation.z = s[6]; v.inner.rotation.x = s[7];
+    if (rider) v.f.setBoxes([]);
+    if (rider && changed) v.blend = 0;
+    if (!reset) { o.position.set(was.x, was.y, was.z); v.ease = true; } // glide there
+    return true;
+  }
+  function share(v) {
+    const F = SC.friends; if (!F || !F.sync) return;
+    F.sync('ride:' + v.f.nid, () => stateOf(v), (s, from, reset) => fromNet(v, s, from, reset));
+  }
+  // under the friend who rides it, smoothly
+  const seatOf = (v) => (v.mode === 'chair' ? 0.47 : 0);
+  if (SC.friends && SC.friends.before) {
+    SC.friends.before.push((dt) => {
+      vehicles.forEach((v) => {
+        if (!v.remote) return; const p = SC.net.players.get(v.remote); if (!p || p.pos.y < -50) return;
+        const o = v.f.obj, k = Math.min(1, dt * 12); v.blend = Math.min(1, (v.blend || 0) + dt / 0.35);
+        o.rotation.y += wrap(v.f.rot * DEG - o.rotation.y) * k; const h = o.rotation.y - PI, x = p.pos.x + hx(h) * v.off, z = p.pos.z + hz(h) * v.off, b = v.blend * v.blend;
+        o.position.set(o.position.x + (x - o.position.x) * b, o.position.y + (p.pos.y - o.position.y) * b, o.position.z + (z - o.position.z) * b); o.updateMatrixWorld(true);
+        v.f.x = o.position.x; v.f.y = o.position.y; v.f.z = o.position.z; v.f.room = SC.roomAt(v.f.x, v.f.y + 0.3, v.f.z) || SC.OUT; o.visible = true;
+      });
+    });
+    SC.friends.poses.push((p) => { // how the rider sits or stands on it
+      const v = vehicles.find((v) => v.remote === p.id); if (!v) return null;
+      if (v.mode === 'chair') return { sit: true, seatY: p.pos.y + seatOf(v), speed: 0, stand: true };
+      const o = v.f.obj, yaw = o.rotation.y - PI, at = (x, y, z) => o.children[0].localToWorld(new THREE.Vector3(x, y, z));
+      const hold = v.name === 'Skateboard' ? null : v.name === 'Kick scooter' ? [[0.15, 0.93, 0.26], [-0.15, 0.93, 0.26]] : v.name === 'Hand truck' ? [[0.17, 1.13, -0.23], [-0.17, 1.13, -0.23]] : [[0.15, 0.98, -0.6], [-0.15, 0.98, -0.6]];
+      const rolling = v.mode === 'push' && p.speed > v.walk * 1.15;
+      o.updateMatrixWorld(true);
+      return { yaw, speed: v.mode === 'push' && !rolling ? p.speed : 0, stand: true, dy: v.mode === 'board' ? 0.105 : rolling ? 0.14 : 0, reach: hold && hold.map((h) => at(h[0], h[1], h[2])) };
+    });
+    SC.friends.gone.push((id) => { // the rider left the game: it stays where he was, free
+      vehicles.forEach((v) => { if (!v.remote || (id && v.remote !== id)) return; v.remote = null; v.net = null; v.ease = false; sync(v, v.f.obj.position.x, v.f.obj.position.y, v.f.obj.position.z, true); });
+    });
+  }
+
   const hx = (h) => -Math.sin(h), hz = (h) => -Math.cos(h);
   function sync(v, x, y, z, boxes) { const f = v.f; f.x = x; f.y = y; f.z = z; f.obj.position.set(x, y, z); f.obj.rotation.y = f.rot * DEG; if (boxes) { f.setBoxes(v.boxes); f.room = SC.roomAt(x, y + 0.3, z) || SC.OUT; } }
   function bump(v, s) { if (s > 0.5 && SC.time - v.snd > 0.18) { v.snd = SC.time; SC.sound('knock', { at: [v.f.x, v.f.y + 0.4, v.f.z], vol: clamp(s / 5, 0.1, 0.9) }); } if (s > 1.2 && v === riding && !SC.reduced) v.shake = Math.min(1, s / 4); }
@@ -221,7 +271,7 @@
   function beside(x, y, z, d, h) { for (const a of [PI / 2, -PI / 2, PI, PI * 0.75, -PI * 0.75, PI / 4, -PI / 4, 0]) { const px = x + hx(h + a) * d, pz = z + hz(h + a) * d; if (Math.abs(SC.floorAt(px, pz, y, 0.3) - y) < 0.12 && clear(px, y, pz, 0.25) && clear((x + px) / 2, y, (z + pz) / 2, 0.08)) return [px, pz]; } return null; }
   function mount(v) {
     if (v.fallen) { v.fallen = false; const a = v.inner.rotation.z; SC.animate(0.3, (k) => { v.inner.rotation.z = a * (1 - k); }); SC.sound('pick', { vol: 0.5 }); return; }
-    if (riding) letOff(); if (pl.seat) SC.stand(); riding = v; v.vx = v.vz = v.w = 0; v.f.setBoxes([]); v.eye0 = pl.eye; v.pushT = 0.2; pl.vy = 0; pl.ground = true; pl.vel.set(0, 0, 0); pl.eye = v.eye;
+    if (riding) letOff(); if (pl.seat) SC.stand(); riding = v; v.net = null; v.ease = false; v.lost = null; v.vx = v.vz = v.w = 0; v.f.setBoxes([]); v.eye0 = pl.eye; v.pushT = 0.2; pl.vy = 0; pl.ground = true; pl.vel.set(0, 0, 0); pl.eye = v.eye;
     let h = v.f.rot * DEG - PI; if (v.mode === 'chair') h = pl.yaw; else if (v.mode === 'board' && Math.cos(h - pl.yaw) < 0) h += PI;
     if (v.off && !clear(v.f.x - hx(h) * v.off, v.f.y, v.f.z - hz(h) * v.off, 0.24)) h = Math.atan2(pl.pos.x - v.f.x, pl.pos.z - v.f.z); // no room behind it: swing it round so that the handle points at you
     v.h = h; const tx = v.f.x - hx(h) * v.off, tz = v.f.z - hz(h) * v.off; v.join = { t: 0, x: pl.pos.x, z: pl.pos.z, tx, tz, yaw: pl.yaw, rot: v.f.rot }; v.at = [pl.pos.x, pl.pos.y, pl.pos.z]; SC.sound(v.mode === 'chair' ? 'sit' : 'step', { vol: 0.5 }); SC.say(v.how, 4);
@@ -259,10 +309,13 @@
   }
   function vehTick(dt) {
     if (riding && pl.seat) letOff('gone');
+    if (riding && riding.lost) { const v = riding, s = v.lost; v.lost = null; letOff('gone'); fromNet(v, s, 'p0', true); SC.say('Somebody is using this'); }
     vehicles.forEach((v) => {
-      const f = v.f, near = v === riding || f.room === SC.OUT || f.room.seen === 2; f.obj.visible = near; if (v === riding || !near) return;
-      for (const [off, r] of v.cir) { const h = f.rot * DEG - PI, dx = f.x + hx(h) * off - pl.pos.x, dz = f.z + hz(h) * off - pl.pos.z, d = Math.hypot(dx, dz) || 1, u = (pl.vel.x * dx + pl.vel.z * dz) / d; if (Math.abs(f.y - pl.pos.y) < 0.6 && !riding && !pl.seat && d < r + 0.32 && u > 0.5 && !v.fallen) { let ax = dx / d, az = dz / d; if (v.mode === 'board') { const q = ax * hx(h) + az * hz(h); ax = hx(h) * q; az = hz(h) * q; } const w = v.vx * ax + v.vz * az; if (w < u * 0.85) { v.vx += ax * (u * 0.85 - w); v.vz += az * (u * 0.85 - w); if (v.mode === 'chair') v.w += (rnd() - 0.5) * u * 0.6; } } }
-      const sp = Math.hypot(v.vx, v.vz); if (sp < 0.03 && Math.abs(v.w) < 0.05) { if (v.live) { v.live = false; v.vx = v.vz = v.w = 0; sync(v, f.x, f.y, f.z, true); } return; } v.live = true; if (v.fallen) { v.vx = v.vz = v.w = 0; return; }
+      const f = v.f, near = v === riding || !!v.remote || f.room === SC.OUT || f.room.seen === 2; f.obj.visible = near; if (v === riding || v.remote) return;
+      if (v.ease) { const o = f.obj.position, k = Math.min(1, dt * 12); o.x += (f.x - o.x) * k; o.y += (f.y - o.y) * k; o.z += (f.z - o.z) * k; if (Math.hypot(o.x - f.x, o.y - f.y, o.z - f.z) < 0.003) { o.set(f.x, f.y, f.z); v.ease = false; } }
+      if (!near) return;
+      for (const [off, r] of v.cir) { const h = f.rot * DEG - PI, dx = f.x + hx(h) * off - pl.pos.x, dz = f.z + hz(h) * off - pl.pos.z, d = Math.hypot(dx, dz) || 1, u = (pl.vel.x * dx + pl.vel.z * dz) / d; if (Math.abs(f.y - pl.pos.y) < 0.6 && !riding && !pl.seat && d < r + 0.32 && u > 0.5 && !v.fallen) { let ax = dx / d, az = dz / d; if (v.mode === 'board') { const q = ax * hx(h) + az * hz(h); ax = hx(h) * q; az = hz(h) * q; } const w = v.vx * ax + v.vz * az; if (w < u * 0.85) { v.net = null; v.vx += ax * (u * 0.85 - w); v.vz += az * (u * 0.85 - w); if (v.mode === 'chair') v.w += (rnd() - 0.5) * u * 0.6; } } }
+      const sp = Math.hypot(v.vx, v.vz); if (sp < 0.03 && Math.abs(v.w) < 0.05) { if (v.live) { v.live = false; v.vx = v.vz = v.w = 0; sync(v, f.x, f.y, f.z, true); } return; } v.live = true; v.net = null; v.ease = false; if (v.fallen) { v.vx = v.vz = v.w = 0; return; }
       const k = Math.max(0, sp * Math.exp(-(v.drag + 0.5) * dt) - 0.25 * dt) / Math.max(sp, 1e-6); v.vx *= k; v.vz *= k; v.w *= Math.exp(-1.6 * dt); f.rot += v.w * dt / DEG; const p = { x: f.x, y: f.y, z: f.z }; if (advance(v, p, f.rot * DEG - PI, v.cir, dt)) { v.vx *= -0.4; v.vz *= -0.4; } sync(v, p.x, p.y, p.z, true);
     });
   }
@@ -306,7 +359,7 @@
     'F-CW': () => vehicle({ name: 'Cleaning trolley', mode: 'push', build: trolley, x: -2.62, y: 3.6, z: 25.22, rot: 0, kg: 38, boxes: [[0.54, 0.95, 1.0, 0, 0, 0], [0.4, 0.4, 0.1, 0, 0.9, -0.55]], cir: [[0.26, 0.29], [-0.24, 0.29]], off: 0.92, eye: 1.65, max: 4.4, walk: 2.1, tipBack: 0, drag: 0.12, turn: 1.7, e: 0.3, tip: 'E: push', how: 'W: push, A and D: turn, hold Shift: hop on and roll, Space: let go' }),
     'G-MIC': () => vehicle({ name: 'Hand truck', mode: 'push', build: handTruck, x: -0.11, y: 0, z: 31.3, rot: 270, kg: 9, boxes: [[0.5, 1.12, 0.14, 0, 0, -0.06], [0.42, 0.03, 0.22, 0, 0, 0.11]], cir: [[0.05, 0.27]], off: 0.72, eye: 1.65, max: 4, walk: 2.4, tipBack: -0.42, drag: 0.2, turn: 2.6, e: 0.3, tip: 'E: push', how: 'W: push, A and D: turn, hold Shift: hop on and roll, Space: let go' }),
   };
-  Object.keys(fillVeh).forEach((id) => SC.fill(id, () => fillVeh[id](), 6));
+  Object.keys(fillVeh).forEach((id) => SC.fill(id, () => { const n = vehicles.length; fillVeh[id](); vehicles.slice(n).forEach(share); }, 6));
 
   /* ======================= 5. physics toys ======================= */
   const dominos = []; SC.fnRow = 0;

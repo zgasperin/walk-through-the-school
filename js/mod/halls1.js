@@ -11,7 +11,10 @@
     strip: '#4b4843', steel: '#a9aba8', red: '#a81f26', yellow: '#e8c21c', rad: '#efeee8', radD: '#b9b7af', frame: '#eceae4', cork: '#b98a55', dark: '#2a2c2e', blue: '#2f6fb5',
     pine: '#c79a62', brass: '#b8924a', paper: '#f4f2ea', shade: '#8f8c84', teal: '#2f8fb5', green2: '#1f7a48', rub: '#3a3b3d', pink: '#d8628c', roof: '#c9c4b8', iron: '#5d6064',
   }, CN = Object.keys(COL);
-  const pal = () => K.mat('#ffffff', { rough: 0.55, map: K.canvasTex('h1:pal', 128, 128, (g) => CN.forEach((n, i) => { g.fillStyle = COL[n]; g.fillRect((i % 8) * 16, (i >> 3) * 16, 16, 16); })) });
+  const pal = () => window.RE.sfShare(K.mat('#ffffff', { rough: 0.55, map: K.canvasTex('h1:pal', 128, 128, (g) => CN.forEach((n, i) => { g.fillStyle = COL[n]; g.fillRect((i % 8) * 16, (i >> 3) * 16, 16, 16); })) }));
+  // surface pattern of each palette colour
+  const SF = { white: 'paint', grey: 'paint', base: 'plastic', black: 'powder', orange: 'paint', green: 'powder', dgreen: 'paint', wood: 'ply', woodD: 'ply', strip: 'brushed', steel: 'brushed', red: 'plastic', yellow: 'plastic', rad: 'powder', radD: 'powder', frame: 'powder', cork: 'cork', dark: 'plastic', blue: 'plastic', pine: 'ply', brass: 'brushed', paper: 'paper', shade: 'paint', teal: 'powder', green2: 'plastic', rub: 'rubber', pink: 'plastic', roof: 'paint', iron: 'powder' };
+  const sf = (o, col) => window.RE.sfPart(o, SF[col]);
   const geos = new Map();
   function pgeo(kind, col, make) {
     const k = kind + ':' + col; let q = geos.get(k); if (q) return q;
@@ -19,8 +22,8 @@
     geos.set(k, q); return q;
   }
   function mesh(g, geo, m, x, y, z, sx, sy, sz, rot) { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); if (rot) o.rotation.set(rot[0], rot[1], rot[2]); g.add(o); return o; }
-  const B = (g, w, h, d, x, y, z, col, rot) => mesh(g, pgeo('b', col, () => new THREE.BoxGeometry(1, 1, 1)), pal(), x, y + h / 2, z, w, h, d, rot);
-  const C = (g, r, len, x, y, z, col, o) => { o = o || {}; const s = o.seg || 12, k = o.r2 == null ? 1 : o.r2 / r; return mesh(g, pgeo('c' + s + '_' + k.toFixed(2), col, () => new THREE.CylinderGeometry(k, 1, 1, s)), pal(), x, y, z, r, len, r, o.rot || (o.axis === 'x' ? [0, 0, PI / 2] : o.axis === 'z' ? [PI / 2, 0, 0] : null)); };
+  const B = (g, w, h, d, x, y, z, col, rot) => sf(mesh(g, pgeo('b', col, () => new THREE.BoxGeometry(1, 1, 1)), pal(), x, y + h / 2, z, w, h, d, rot), col);
+  const C = (g, r, len, x, y, z, col, o) => { o = o || {}; const s = o.seg || 12, k = o.r2 == null ? 1 : o.r2 / r; return sf(mesh(g, pgeo('c' + s + '_' + k.toFixed(2), col, () => new THREE.CylinderGeometry(k, 1, 1, s)), pal(), x, y, z, r, len, r, o.rot || (o.axis === 'x' ? [0, 0, PI / 2] : o.axis === 'z' ? [PI / 2, 0, 0] : null)), col); };
   function rod(g, a, b, r, col) { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), L = d.length(), o = C(g, r, L, 0, 0, 0, col, { seg: 8 }); o.position.copy(A).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return o; }
   const at = (g, x, y, z, rot) => { const s = new THREE.Group(); s.position.set(x, y, z); s.rotation.y = (rot || 0) * DEG; g.add(s); return s; };
 
@@ -61,7 +64,7 @@
     { const [x, y, w, h] = PC.tape; g.fillStyle = '#d8b414'; g.fillRect(x, y, w, h); g.fillStyle = '#1b1a1a'; for (let i = 0; i < 17; i++) { g.beginPath(); g.moveTo(x + i * 32, y); g.lineTo(x + i * 32 + 16, y); g.lineTo(x + i * 32 + 2, y + h); g.lineTo(x + i * 32 - 14, y + h); g.fill(); } }
     { const [x, y, w, h] = PC.plan; g.fillStyle = '#f7f6f1'; g.fillRect(x, y, w, h); txt('PO KORAKIH', x + w / 2, y + 16, 18, '#2f6fb5'); [0, 1, 2, 3].forEach((i) => { g.fillStyle = ['#2f80bd', '#e07a1c', '#4e9a33', '#d83a2c'][i]; g.fillRect(x + 14 + i * 40, y + 100 - i * 18, 32, 16 + i * 18); }); }
   }
-  const paper = () => K.mat('#ffffff', { rough: 0.7, map: K.canvasTex('h1:paper', 1024, 1024, paintPaper) });
+  const paper = () => window.RE.sfShare(K.mat('#ffffff', { rough: 0.7, map: K.canvasTex('h1:paper', 1024, 1024, paintPaper) }));
   const cellUV = (q, n) => [q[0] / n, 1 - (q[1] + q[3]) / n, (q[0] + q[2]) / n, 1 - q[1] / n];
   function plane(g, cell, w, h, x, y, z, rot, rep) { const k = 'pp:' + cell; let q = geos.get(k); if (!q) { q = new THREE.PlaneGeometry(1, 1); const [a, b, c, d] = cellUV(PC[cell], 1024), t = q.attributes.uv; [[a, d], [c, d], [a, b], [c, b]].forEach((p, i) => t.setXY(i, p[0], p[1])); geos.set(k, q); } return mesh(g, q, paper(), x, y, z, w, h, 1, rot); }
 
@@ -165,7 +168,7 @@
       hit(q, rec, sp) { const l = items.filter((t) => !t.off); if (sp > 3 && l.length && rec.type !== 'h1_sheet') pull(l[Math.floor(Math.random() * l.length)], 1); } });
     return f;
   }
-  function board(g, x, y, z, rot, w, h, col) { const s = at(g, x, 0, z, rot); plane(s, 'cork', w, h, 0, y, 0.022); const t = 0.045; B(s, w + 2 * t, t, 0.035, 0, y + h / 2, 0.018, col); B(s, w + 2 * t, t, 0.035, 0, y - h / 2 - t, 0.018, col); [-1, 1].forEach((k) => B(s, t, h, 0.035, k * (w / 2 + t / 2), y - h / 2, 0.018, col)); return s; }
+  function board(g, x, y, z, rot, w, h, col) { const s = at(g, x, 0, z, rot); window.RE.sfPart(plane(s, 'cork', w, h, 0, y, 0.022), 'cork'); const t = 0.045; B(s, w + 2 * t, t, 0.035, 0, y + h / 2, 0.018, col); B(s, w + 2 * t, t, 0.035, 0, y - h / 2 - t, 0.018, col); [-1, 1].forEach((k) => B(s, t, h, 0.035, k * (w / 2 + t / 2), y - h / 2, 0.018, col)); return s; }
 
   /* ---------- walls: other surfaces and real openings ---------- */
   function bricks(line, face, alt) { return (g, W, H) => { const r = SC.rng(41), rows = 40, h = H / rows, w = W / 16; g.fillStyle = line; g.fillRect(0, 0, W, H); for (let j = 0; j < rows; j++) for (let i = -1; i < 17; i++) { g.fillStyle = r() < 0.75 ? face : alt; g.fillRect((i + (j % 2) / 2) * w + 1.6, j * h + 1.6, w - 3.2, h - 3.2); } }; }
@@ -175,7 +178,7 @@
     plain: ['sc:w:plain', band([[0, 1.6, '#d9d5cb'], [1.6, 3, '#e6e3db']])], orange: ['sc:w:orange', band([[0, 0.98, '#cfd0cb'], [0.98, 1.95, '#e07a1c'], [1.95, 3, '#e8e6e0']])], panel: ['sc:w:panel', band([[0, 0.1, '#22211f'], [0.1, 2.12, '#dcd5c9'], [2.12, 2.22, '#22211f'], [2.22, 3, '#e6e3db']])],
     brick: ['h1:brick', bricks('#4f4c46', '#d9d6cc', '#cbc7bb')], block: ['h1:block', big], green: ['h1:green', band([[0, 0.06, '#77746c'], [0.06, 0.98, '#3f8f2f'], [0.98, 1.95, '#e07a1c'], [1.95, 3, '#e8e6e0']])],
   };
-  const sty = (s) => K.mat('#ffffff', { map: K.canvasTex(STY[s][0], 1024, 768, STY[s][1], true), rough: 0.75 });
+  const sty = (s) => window.RE.sfShare(K.mat('#ffffff', { map: K.canvasTex(STY[s][0], 1024, 768, STY[s][1], true), rough: 0.75 }), s === 'brick' ? null : 'paint');
   // Rewrites the wall quads of one room. ops: {side, a, b, y0, y1, s: style or null for a hole} in world x or z; holes: rectangles in the ceiling.
   function carve(r, ops, sky) {
     const fm = SC.floorMat(r.floor), root = r.arch.children.find((c) => c.children && c.children.some((m) => m.material === fm)); if (!root) return;
@@ -198,7 +201,8 @@
         if (!done) M.quad(me.material, V[0], V[1], V[2], V[3], N, uv);
       }
     });
-    const g = M.build(); r.arch.children[r.arch.children.indexOf(root)] = g; g.parent = r.arch; g.updateMatrixWorld(true);
+    const g = M.build(); window.RE.sfFill(g); // the quads are new, so their surface pattern has to be worked out again
+    r.arch.children[r.arch.children.indexOf(root)] = g; g.parent = r.arch; g.updateMatrixWorld(true);
     // lamps that would hang in a skylight
     if (sky && sky.length) r.arch.children.filter((c) => c.children && c.children.some((m) => m.material === r.lampMat)).forEach((c) => c.children.forEach((m) => {
       const q = m.geometry.attributes.position, I = m.geometry.index, out = []; for (let i = 0; i < I.count; i += 3) { const a = I.getX(i); if (!sky.some((h) => q.getX(a) > h[0] - 0.7 && q.getX(a) < h[2] + 0.7 && q.getZ(a) > h[1] - 0.3 && q.getZ(a) < h[3] + 0.3)) out.push(a, I.getX(i + 1), I.getX(i + 2)); } m.geometry.setIndex(out);
@@ -218,7 +222,7 @@
   const line = (g, x0, z0, x1, z1) => (Math.abs(x1 - x0) > Math.abs(z1 - z0) ? B(g, Math.abs(x1 - x0), 0.02, 0.045, (x0 + x1) / 2, 2.98, z0, 'black') : B(g, 0.045, 0.02, Math.abs(z1 - z0), x0, 2.98, (z0 + z1) / 2, 'black'));
   function arrows(g, x, z, rot) { // red tape: a line with one arrow for each direction
     const s = at(g, x, 0, z, rot), t = () => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([-0.07, 0, 0, 0.07, 0, 0, 0, 0, -0.1], 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 2)); q.setIndex([0, 1, 2]); return q; };
-    B(s, 0.05, 0.004, 0.42, 0, 0, -0.24, 'red'); B(s, 0.05, 0.004, 0.42, 0, 0, 0.24, 'red'); [[0.18, 0], [-0.18, 180]].forEach(([a, r]) => { const q = at(s, a, 0, 0, r); B(q, 0.055, 0.004, 0.15, 0, 0, 0.055, 'red'); mesh(q, pgeo('tri', 'red', t), pal(), 0, 0.004, -0.015, 1, 1, 1); });
+    B(s, 0.05, 0.004, 0.42, 0, 0, -0.24, 'red'); B(s, 0.05, 0.004, 0.42, 0, 0, 0.24, 'red'); [[0.18, 0], [-0.18, 180]].forEach(([a, r]) => { const q = at(s, a, 0, 0, r); B(q, 0.055, 0.004, 0.15, 0, 0, 0.055, 'red'); sf(mesh(q, pgeo('tri', 'red', t), pal(), 0, 0.004, -0.015, 1, 1, 1), 'red'); });
   }
   function radiator(g, x, z, rot, len, h, y) { const s = at(g, x, y || 0.12, z, rot); B(s, len, h, 0.05, 0, 0, 0.055, 'rad'); B(s, len + 0.02, 0.025, 0.09, 0, h - 0.005, 0.05, 'rad'); const n = Math.round(len / 0.09); for (let i = 0; i < n; i++) B(s, 0.03, h - 0.08, 0.012, (i + 0.5) * len / n - len / 2, 0.04, 0.085, 'radD'); [-1, 1].forEach((k) => rod(s, [k * (len / 2 + 0.03), 0.06, 0.05], [k * (len / 2 + 0.03), -(y || 0.12), 0.05], 0.011, 'rad')); }
   const speaker = (g, x, y, z, rot) => { const s = at(g, x, y, z, rot); B(s, 0.22, 0.3, 0.16, 0, 0, 0.1, 'black'); B(s, 0.18, 0.25, 0.012, 0, 0.025, 0.185, 'dark'); };
@@ -314,7 +318,7 @@
   const bench = (R, x, z, rot, w) => R.put('bench_black', x, 0, z, rot, { size: [w || 2.4, 0.82, 0.42], fixed: true });
   const plane2 = (R, x, z, rot) => R.put('paper_plane', x, 0.002, z, rot);
   // two columns and the ledge that runs around the corner of the gallery. sx: which way the corner points
-  function galleryCorner(R, g, M, cx, cz, sx) { const X = (a) => cx - sx * a, p = [[X(0.24), cz], [X(0.24), cz - 0.3], [X(-0.3), cz + 0.24], [X(0), cz + 0.24], [X(0), cz]].map((q) => q); const slab = (h, y, col, e) => { const s = new THREE.Shape(p.map((q, i) => new THREE.Vector2(q[0] + (i === 2 ? sx * e : 0), -(q[1] - (i === 1 ? e : 0))))), q = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); q.rotateX(-PI / 2); const t = q.attributes.uv, k = CN.indexOf(col); for (let i = 0; i < t.count; i++) t.setXY(i, ((k % 8) + 0.5) / 8, 1 - ((k >> 3) + 0.5) / 8); q.setIndex([...Array(q.attributes.position.count).keys()]); mesh(g, q, pal(), 0, y, 0, 1, 1, 1); }; slab(0.34, 0, 'white', 0); slab(0.06, 0.34, 'black', 0.05); }
+  function galleryCorner(R, g, M, cx, cz, sx) { const X = (a) => cx - sx * a, p = [[X(0.24), cz], [X(0.24), cz - 0.3], [X(-0.3), cz + 0.24], [X(0), cz + 0.24], [X(0), cz]].map((q) => q); const slab = (h, y, col, e) => { const s = new THREE.Shape(p.map((q, i) => new THREE.Vector2(q[0] + (i === 2 ? sx * e : 0), -(q[1] - (i === 1 ? e : 0))))), q = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); q.rotateX(-PI / 2); const t = q.attributes.uv, k = CN.indexOf(col); for (let i = 0; i < t.count; i++) t.setXY(i, ((k % 8) + 0.5) / 8, 1 - ((k >> 3) + 0.5) / 8); q.setIndex([...Array(q.attributes.position.count).keys()]); sf(mesh(g, q, pal(), 0, y, 0, 1, 1, 1), col); }; slab(0.34, 0, 'white', 0); slab(0.06, 0.34, 'black', 0.05); }
 
   /* ---------- the corridors ---------- */
   const F = 3.6;

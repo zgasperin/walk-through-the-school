@@ -193,7 +193,7 @@
   }
   // x, y, z in world coordinates
   function cupboard(x, y, z, rot, room, o) {
-    const size = o.size || [0.9, 1.95, 0.45], [w, h, d] = size, col = Object.assign({ main: '#d5d2c8' }, o.colors), { obj, L } = cupObj(size, col), k = [0, 0], open = [false, false], stop = [null, null], t = CT, D = d - t;
+    const size = o.size || [0.9, 1.95, 0.45], [w, h, d] = size, col = Object.assign({ main: '#d5d2c8' }, o.colors), { obj, L } = SC.tx ? RE.tx('cupboard', () => cupObj(size, col)) : cupObj(size, col), k = [0, 0], open = [false, false], stop = [null, null], t = CT, D = d - t;
     const base = [[t, h, D, -w / 2 + t / 2, 0, -t / 2], [t, h, D, w / 2 - t / 2, 0, -t / 2], [w, h, 0.012, 0, 0, -d / 2 + 0.006], [w - 0.042, 0.022, D - 0.014, 0, h - 0.022, 0]].concat(cupY(h).map((q) => [w - 0.042, q < 0.1 ? q : 0.018, D - 0.034, 0, q < 0.1 ? 0 : q - 0.018, -t / 2]));
     const boxes = () => base.concat([1, -1].map((s, i) => (k[i] < 0.02 ? [w / 2 - 0.002, h - 0.06, t, -s * w / 4, 0.056, d / 2 - t / 2] : k[i] > 0.98 ? [t, h - 0.06, w / 2, -s * (w / 2 + t / 2), 0.056, d / 2 - t + w / 4] : null)).filter(Boolean));
     const side = (a) => (a && a.local && a.local.x > 0 ? 1 : 0), f = SC.fixture({ name: o.name || 'Cupboard', x, y, z, rot, room, obj, boxes: boxes(), tip: (q, a) => (o.locked ? 'Locked' : open[side(a)] ? 'E: close the door' : 'E: open the door'), use: (q, a) => turn(side(a)), hit: (q, rec, v) => SC.sound('knock', { at: [x, y + 1, z], vol: SC.clamp(v / 8, 0.1, 0.8) }) });

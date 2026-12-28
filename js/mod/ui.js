@@ -1,4 +1,5 @@
-/* Interface: crosshair, hints, messages, start screen, menu with settings and help, map with teleporting, touch buttons.
+/* Interface: crosshair, hints, messages, start screen, menu with settings and help, map with teleporting, touch buttons,
+   the page for playing with friends (SC.net, js/mod/net.js and friends.js).
    Other modules may use: SC.ui.say(text, sec), SC.ui.openMap(), SC.ui.openMenu(view), SC.ui.close(), SC.ui.go(roomId), SC.ui.spot(room),
    SC.helpLines = [['L', 'torch'], ...] (extra keys shown in the help). Every teleport from here emits 'teleport' (room). */
 (function () {
@@ -19,10 +20,11 @@
   const levelOf = (r) => (r && LNAME[r.L]) || '';
 
   /* ---------- saved settings ---------- */
-  const DEF = { sens: 1, fov: 72, vol: 0.8, pr: 1.5, bob: null, hands: true, skin: 1, sleeve: 0 }, KEY = 'school-walk';
+  const DEF = { sens: 1, fov: 72, vol: 0.8, pr: 1.5, bob: null, hands: true, skin: 1, sleeve: 0, line: true, tx: true }, KEY = 'school-walk';
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
   const num = (v, a, b, d) => (typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
-  const set = { sens: num(saved.sens, 0.2, 3, DEF.sens), fov: num(saved.fov, 55, 100, DEF.fov), vol: num(saved.vol, 0, 1, typeof SC.volume === 'number' ? SC.volume : DEF.vol), pr: num(saved.pr, 0.75, 3, DEF.pr), bob: typeof saved.bob === 'boolean' ? saved.bob : null, hands: typeof saved.hands === 'boolean' ? saved.hands : DEF.hands, skin: Math.round(num(saved.skin, 0, 4, DEF.skin)), sleeve: Math.round(num(saved.sleeve, 0, 4, DEF.sleeve)) };
+  const set = { sens: num(saved.sens, 0.2, 3, DEF.sens), fov: num(saved.fov, 55, 100, DEF.fov), vol: num(saved.vol, 0, 1, typeof SC.volume === 'number' ? SC.volume : DEF.vol), pr: num(saved.pr, 0.75, 3, DEF.pr), bob: typeof saved.bob === 'boolean' ? saved.bob : null, hands: typeof saved.hands === 'boolean' ? saved.hands : DEF.hands, skin: Math.round(num(saved.skin, 0, 4, DEF.skin)), sleeve: Math.round(num(saved.sleeve, 0, 4, DEF.sleeve)), tx: typeof saved.tx === 'boolean' ? saved.tx : DEF.tx, line: saved.line !== false, animal: Math.round(num(saved.animal, 0, 7, SHOT ? 0 : Math.floor(Math.random() * 8))), colour: Math.round(num(saved.colour, 0, 7, SHOT ? 4 : Math.floor(Math.random() * 8))) };
+  if (!set.tx) SC.tx = false; // read before the school is built
   const applyHands = () => { if (SC.handsCfg) Object.assign(SC.handsCfg, { on: set.hands, skin: set.skin, sleeve: set.sleeve }); }; if (!SHOT) applyHands(); // js/mod/hands.js
   const found = new Set(Array.isArray(saved.found) ? saved.found.filter((x) => typeof x === 'string').slice(0, 500) : []);
   const save = () => { if (SHOT) return; try { localStorage.setItem(KEY, JSON.stringify(Object.assign({ found: [...found] }, set))); } catch (e) { /* storage is not allowed here */ } };
@@ -84,6 +86,36 @@
 #ui.touch .room{top:calc(72px + var(--st));max-width:calc(100vw - 32px)}
 #ui.touch .low{bottom:calc(172px + var(--sb));max-width:calc(100vw - 32px)}
 @media (max-height:480px){#ui.touch .low{bottom:calc(14px + var(--sb));max-width:calc(100vw - 420px)}}
+/* playing with friends */
+#ui .net{position:absolute;left:calc(12px + var(--sl));top:calc(12px + var(--st));font-size:15px;font-variant-numeric:tabular-nums;max-width:calc(100vw - 180px);white-space:nowrap}
+#ui.lined:not(.touch) .room{top:calc(64px + var(--st))}
+#ui .start .quiet{font-size:17px;min-height:48px;padding:10px 24px;text-align:center;align-self:flex-start;margin-top:-10px}
+@media (max-width:640px){#ui .start .quiet{align-self:stretch}}
+#ui h3{font-size:18px;line-height:1.3}
+#ui .me{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 20px;align-items:center}
+#ui .me figure{margin:0;width:120px;text-align:center;font-weight:650}
+#ui .me figure img{display:block;width:120px;height:190px}
+#ui .picks{display:grid;gap:12px}
+#ui .rounds{display:grid;grid-template-columns:repeat(4,56px);gap:8px}
+#ui .rounds button{width:56px;height:56px;padding:0;border-radius:50%;border:2px solid rgb(255 255 255/.3);background:rgb(255 255 255/.09);cursor:pointer;touch-action:manipulation;display:grid;place-items:center;font-size:26px;font-weight:800}
+#ui .rounds button:hover{border-color:#fff}
+#ui .rounds button[aria-pressed=true]{border:3px solid #fff;box-shadow:0 0 0 3px var(--a)}
+#ui .rounds img{width:52px;height:52px;pointer-events:none}
+#ui .join{display:flex;gap:8px}
+#ui .join input{flex:1;min-width:0;height:52px;padding:0 14px;border-radius:12px;border:1px solid rgb(255 255 255/.5);background:#0e1012;font:700 24px/1 ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase}
+#ui .join input::placeholder{color:#aab1b8;opacity:1;font:400 16px system-ui,"Segoe UI",sans-serif;letter-spacing:0;text-transform:none}
+#ui .join .b{text-align:center}
+#ui .code{font:800 clamp(34px,11vw,52px)/1.15 ui-monospace,Consolas,monospace;letter-spacing:.14em;text-align:center;user-select:all;-webkit-user-select:all}
+#ui .two{display:flex;flex-wrap:wrap;gap:8px}
+#ui .two .b{flex:1;text-align:center}
+#ui .warn{padding:10px 14px;border-radius:12px;background:#4a2a12;border:1px solid var(--a2)}
+#ui .who{margin:0;padding:0;list-style:none}
+#ui .who li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:48px;border-top:1px solid var(--l)}
+#ui .who li i{width:18px;height:18px;border-radius:50%;border:2px solid #fff}
+#ui .who li span{flex:1}
+#ui .who li .b{min-height:40px;padding:6px 14px}
+#ui .link{width:100%;height:44px;padding:0 10px;border-radius:10px;border:1px solid rgb(255 255 255/.4);background:#0e1012;font-size:15px}
+#ui .box>*{flex-shrink:0}
 /* panels */
 #ui .veil{position:absolute;inset:0;pointer-events:auto;background:rgb(10 11 13/.45);display:grid;place-items:center;padding:calc(12px + var(--st)) calc(12px + var(--sr)) calc(12px + var(--sb)) calc(12px + var(--sl));overflow:auto}
 #ui .box{width:min(480px,100%);max-height:100%;overflow:auto;padding:24px;border-radius:20px;background:var(--p);border:1px solid var(--l);display:flex;flex-direction:column;gap:12px;overscroll-behavior:contain}
@@ -145,7 +177,7 @@
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'x'); svg.setAttribute('viewBox', '0 0 44 44'); svg.setAttribute('aria-hidden', 'true');
   svg.innerHTML = '<g class="ring"><circle class="r0" cx="22" cy="22" r="15"/><circle class="r1" cx="22" cy="22" r="15"/></g><circle class="dot" cx="22" cy="22" r="3.2"/>';
   const bar = el('i'), pow = el('div', { cls: 'pow', 'aria-hidden': 'true' }, bar), hint = el('div', { cls: 'pill hint', hidden: true }), msg = el('div', { cls: 'pill msg', hidden: true }), msgBox = el('div', { role: 'status', 'aria-live': 'polite' }, msg);
-  const roomB = el('b'), roomS = el('span'), roomE = el('div', { cls: 'room pill', role: 'status' }, roomB, roomS), pads = el('div', { cls: 'pads' }), low = el('div', { cls: 'low' }, msgBox, hint), hud = el('div', { cls: 'hud' }, svg, pow, roomE, low, pads);
+  const roomB = el('b'), roomS = el('span'), roomE = el('div', { cls: 'room pill', role: 'status' }, roomB, roomS), pads = el('div', { cls: 'pads' }), low = el('div', { cls: 'low' }, msgBox, hint), netLine = el('div', { cls: 'pill net', hidden: true }), hud = el('div', { cls: 'hud' }, svg, pow, roomE, netLine, low, pads);
   root.append(hud);
 
   let msgT = 0;
@@ -225,7 +257,7 @@
   if (!SHOT) addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code, eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (open) {
-      if (c === 'Escape') { if (e.repeat || performance.now() - lockLost < 250) return; eat(); if (open === 'start') return; if (open === 'menu' && view !== 'main') menuView('main'); else resume(); return; }
+      if (c === 'Escape') { if (e.repeat || performance.now() - lockLost < 250) return; eat(); if (open === 'start') return; if (open === 'menu' && view !== 'main') back(); else resume(); return; }
       if (open !== 'map' || typing(e)) return;
       if (c === 'KeyM') { eat(); if (!e.repeat) resume(); return; }
       const d = { Digit1: 0, Digit2: 1, Digit3: 2 }[c]; if (d != null) { eat(); if (LV[d]) setLevel(LV[d]); return; }
@@ -259,7 +291,7 @@
     setOpen('start', el('div', { cls: 'start' + (ready ? '' : ' wait'), role: 'dialog', 'aria-label': 'Start' }, el('div', { cls: 'in' },
       el('h1', {}, 'Walk through the school'), el('p', { cls: 'lead' }, 'Go anywhere you like. Open doors, press buttons, pick things up and throw them.'),
       el('div', { role: 'group', 'aria-label': 'Starting place' }, el('h2', {}, 'Where do you want to start?'), el('div', { cls: 'seg' }, chips, btn('Choose on the map', () => { if (ready) openMap(); }, { disabled: failed }))),
-      go1, keyList(false))));
+      go1, btn('Play with friends', () => { if (ready) openMenu('friends'); }, { cls: 'b quiet', disabled: !ready }), keyList(false))));
     panel.start = go1;
   }
   function begin() { if (!ready) return; begun = true; resume(); roomLast = ''; showRoom(pl.room); SC.emit('play'); }
@@ -273,7 +305,7 @@
   SC.on('ready', () => {
     applyFov(); if (!SHOT) applyPr(); if (set.bob != null) SC.reduced = !set.bob; if (window.ResizeObserver) new ResizeObserver(() => { applyFov(); }).observe(document.getElementById('view')); addEventListener('resize', () => { applyFov(); if (!SHOT) applyPr(); }); watchKnob();
   });
-  SC.on('start', () => { if (SHOT) return; ready = true; go(place, true); openStart(); requestAnimationFrame(idle); });
+  SC.on('start', () => { if (SHOT) return; ready = true; go(place, true); openStart(); const again = SC.net && SC.net.pending; if (invite != null || again) { openMenu('friends'); const j = box.querySelector('[data-k=join]'); if (j) j.focus({ preventScroll: true }); } requestAnimationFrame(idle); if (again) { code = again.code; SC.net.join(again.code, again.look); refresh(); } });
 
   /* ---------- a safe place to stand in a room ---------- */
   const TAU = Math.PI * 2, yawTo = (dx, dz) => Math.atan2(-dx, -dz);
@@ -320,9 +352,9 @@
   function openMenu(v) { box = el('div', { cls: 'box', role: 'dialog', 'aria-modal': 'true' }); setOpen('menu', el('div', { cls: 'veil' }, box)); menuView(v || 'main'); }
   function menuView(v) {
     view = v; box.textContent = ''; box.scrollTop = 0; const add = (...k) => box.append(...k);
-    const head = (t) => { box.setAttribute('aria-label', t); add(el('div', { cls: 'top' }, el('h2', {}, t), v === 'main' ? '' : btn('Back', () => menuView('main'), { cls: 'b back', 'data-first': '1' }))); };
+    const head = (t) => { box.setAttribute('aria-label', t); add(el('div', { cls: 'top' }, el('h2', {}, t), v === 'main' ? '' : btn('Back', back, { cls: 'b back', 'data-first': '1', 'data-k': 'back' }))); };
     if (v === 'main') {
-      head('Paused'); add(btn('Continue', resume, { cls: 'b go', 'data-first': '1' }), btn('Map', () => openMap()), btn('Settings', () => menuView('settings')), btn('Help', () => menuView('help')), btn('Things you have tried (' + found.size + ')', () => menuView('found')), btn('Put everything back', () => menuView('reset')));
+      head('Paused'); add(btn('Continue', resume, { cls: 'b go', 'data-first': '1' }), btn('Map', () => openMap()), btn(online() ? 'Play with friends (room ' + SC.net.code + ')' : 'Play with friends', () => menuView('friends')), btn('Settings', () => menuView('settings')), btn('Help', () => menuView('help')), btn('Things you have tried (' + found.size + ')', () => menuView('found')), btn('Put everything back', () => menuView('reset')));
     } else if (v === 'help') {
       head('Help'); add(keyList(true));
       if (!touch) add(el('p', { cls: 'mut' }, refused || !lockSeen ? 'If the mouse is not caught by the page, hold the mouse button and drag to look around. A short click still picks things up.' : 'Esc lets the mouse go. Click the picture to catch it again.'));
@@ -331,7 +363,9 @@
       head('Things you have tried'); if (!found.size) add(el('p', { cls: 'mut' }, 'Nothing yet. Point at something and ' + (touch ? 'press Use.' : 'press E.')));
       else add(el('p', { cls: 'mut' }, found.size === 1 ? '1 kind of thing so far.' : found.size + ' different kinds of things so far.'), el('ul', { cls: 'chips' }, [...found].sort((a, b) => a.localeCompare(b)).map((n) => el('li', {}, n))));
     } else if (v === 'reset') {
-      head('Put everything back?'); add(el('p', {}, 'The school is built again, with every thing in its first place. You start at the entrance.'), btn('Yes, put everything back', () => { location.reload(); }, { cls: 'b go' }), btn('No, keep it as it is', () => menuView('main')));
+      head('Put everything back?'); add(el('p', {}, 'The school is built again, with every thing in its first place. You start at the entrance.'), online() ? el('p', { cls: 'warn' }, 'You are playing with friends. This leaves the room first.' + (SC.net.state === 'host' ? ' You made the room, so it closes for everybody.' : '')) : null, btn(online() ? 'Yes, leave the room and put everything back' : 'Yes, put everything back', () => { if (SC.net && SC.net.state !== 'off') SC.net.leave(); location.reload(); }, { cls: 'b go' }), btn('No, keep it as it is', () => menuView('main')));
+    } else if (v === 'friends') {
+      friendsPage(head, add);
     } else {
       head('Settings');
       const range = (name, min, max, step, val, show, fn) => { const o = el('output', {}, show(val)), i = el('input', { type: 'range', min, max, step, 'aria-label': name }); i.value = val; i.addEventListener('input', () => { const x = +i.value; o.textContent = show(x); fn(x); save(); }); add(el('div', { cls: 'set' }, el('span', {}, name), o, i)); return i; };
@@ -342,19 +376,108 @@
       range('Volume', 0, 1, 0.05, set.vol, pc, (x) => { set.vol = SC.volume = x; SC.emit('volume', x); });
       const q = [['Fast', 0.75], ['Normal', 1], ['Sharp', 1.5], ['Best', 2]].filter(([, x]) => x <= 1 || x <= Math.ceil(dpr() * 2) / 2), cur = q.reduce((a, b) => (Math.abs(b[1] - set.pr) < Math.abs(a[1] - set.pr) ? b : a))[1];
       choice('Picture quality', q, cur, (x) => { set.pr = x; applyPr(); });
+      choice('Surface textures (after reload)', [['On', true], ['Off', false]], set.tx, (x) => { set.tx = x; });
       if (typeof SC.setTime === 'function') timeRow(range, choice);
       const c = el('input', { type: 'checkbox', checked: !SC.reduced }); c.addEventListener('change', () => { set.bob = c.checked; SC.reduced = !c.checked; save(); }); add(el('label', { cls: 'chk' }, c, 'Head moves while walking'));
+      if (SC.net) { const l = el('input', { type: 'checkbox', checked: set.line }); l.addEventListener('change', () => { set.line = l.checked; showLine(); save(); }); add(el('label', { cls: 'chk' }, l, 'Show room code and number of players')); }
       if (SC.handSkins) {
         const pick = (k) => (x) => { set[k] = x; applyHands(); };
         choice('Hands', [['On', true], ['Off', false]], set.hands, pick('hands'));
-        choice('Skin tone', SC.handSkins.map(([n], i) => [n, i]), set.skin, pick('skin'));
+        choice('Skin tone', SC.handSkins.map(([n], i) => [n, i]), set.skin, (x) => { pick('skin')(x); tellLook(); });
         choice('Sleeve colour', SC.handSleeves.map(([n], i) => [n, i]), set.sleeve, pick('sleeve'));
       }
     }
-    if (v !== 'main' || document.activeElement === document.body) { const f = box.querySelector('[data-first]'); if (f) f.focus({ preventScroll: true }); }
+    if (v !== 'main' || document.activeElement === document.body || !box.contains(document.activeElement)) { const f = box.querySelector('[data-first]'); if (f) f.focus({ preventScroll: true }); }
   }
   let hour = 10, hourT = 0;
   function timeRow(range) { const h = typeof SC.hour === 'number' ? SC.hour : hour; range('Time of day', 0, 23.5, 0.5, h, (x) => String(Math.floor(x) % 24).padStart(2, '0') + ':' + (x % 1 ? '30' : '00'), (x) => { hour = x; if (hourT) return; hourT = setTimeout(() => { hourT = 0; try { SC.setTime(hour); } catch (e) { console.error('setTime', e); } }, 80); }); }
+
+  /* ---------- playing with friends ---------- */
+  const F = SC.friends, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let invite = new URLSearchParams(location.search).get('join'), code = tidy(invite || ''), codeNote = '', netErr = '', picking = false, asking = null, linkNote = '';
+  function tidy(t) { const m = /[?&]join=([^&#\s]*)/i.exec(t); return (m ? m[1] : t).toUpperCase().replace(/[\s\-\u2010-\u2015_.]/g, '').slice(0, 12); }
+  const online = () => !!SC.net && (SC.net.state === 'host' || SC.net.state === 'guest');
+  const myLook = () => ({ animal: set.animal, colour: set.colour, skin: set.skin, sleeve: set.sleeve });
+  const tellLook = () => { if (SC.net && SC.net.state !== 'off' && SC.net.setLook) SC.net.setLook(myLook()); };
+  const back = () => { asking = null; picking = false; if (begun) menuView('main'); else openStart(); };
+  const play = () => (begun ? resume() : begin());
+  const forget = () => { if (invite == null) return; invite = null; try { const u = new URL(location.href); u.searchParams.delete('join'); history.replaceState(null, '', u); } catch (e) { /* the address stays */ } };
+  function refresh() { // draw the page again and keep the place of the keyboard
+    if (open !== 'menu' || (view !== 'friends' && view !== 'main' && view !== 'reset')) return;
+    const a = document.activeElement, k = a && a.getAttribute && a.getAttribute('data-k'), top = box.scrollTop; menuView(view); box.scrollTop = top;
+    const n = k && box.querySelector('[data-k="' + k + '"]'); if (n) n.focus({ preventScroll: true }); else if (k) { const d = box.querySelector('[data-first-net]'); if (d) d.focus({ preventScroll: true }); }
+  }
+  function showLine() {
+    const on = set.line && online(); netLine.hidden = !on; root.classList.toggle('lined', on); if (!on) return;
+    const n = 1 + (SC.net.players ? SC.net.players.size : 0); netLine.textContent = SC.net.code + ' \u00b7 ' + n + (n === 1 ? ' player' : ' players');
+  }
+  SC.on('net', (e) => {
+    if (!e) return;
+    if (e.type === 'error') { netErr = String(e.text || 'Something went wrong with the connection.'); if (!open) say(netErr, 7); }
+    if (online()) { forget(); if (e.type === 'state') netErr = ''; } else asking = null;
+    showLine(); refresh();
+  });
+  function start(kind) {
+    netErr = ''; codeNote = '';
+    if (kind === 'join') {
+      code = tidy(code);
+      if (/[O01IL]/.test(code)) codeNote = 'Codes never use O, 0, I, 1 or L. Please look at the code again.';
+      else if (code.length !== 6) codeNote = 'A code has 6 letters and numbers.';
+      else if ([...code].some((c) => !ABC.includes(c))) codeNote = 'A code has only letters and numbers.';
+      if (codeNote) { refresh(); const i = box.querySelector('[data-k=code]'); if (i) i.focus(); return; }
+    }
+    save(); try { if (kind === 'join') SC.net.join(code, myLook()); else SC.net.host(myLook()); } catch (e) { console.error('net', e); netErr = 'The connection could not be started.'; }
+    refresh(); const f = box.querySelector('[data-first-net]') || box.querySelector('[data-first]'); if (f) f.focus({ preventScroll: true });
+  }
+  function picker() {
+    const look = myLook(), pic = (l, w, h, part) => (F && F.picture ? F.picture(l, w, h, part) : '');
+    const choose = (k, i) => () => { set[k] = i; save(); tellLook(); refresh(); };
+    const animals = F.animals.map((n, i) => btn('', choose('animal', i), { cls: '', title: n, 'aria-label': n, 'aria-pressed': String(i === set.animal), 'data-k': 'a' + i }));
+    animals.forEach((b, i) => b.append(el('img', { src: pic(Object.assign({}, look, { animal: i }), 52, 52, 'head'), alt: '' })));
+    const colours = F.colours.map(([n, hex], i) => btn(i === set.colour ? '\u2713' : '', choose('colour', i), { cls: '', title: n, 'aria-label': n, 'aria-pressed': String(i === set.colour), 'data-k': 'c' + i, style: 'background:' + hex + ';color:' + (i === 2 || i === 7 || i === 1 || i === 6 ? '#111' : '#fff') }));
+    return el('div', { cls: 'me' }, el('figure', {}, el('img', { src: pic(look, 120, 190, 'body'), alt: '' }), el('figcaption', { role: 'status' }, F.name(look))),
+      el('div', { cls: 'picks' }, el('div', { cls: 'rounds', role: 'group', 'aria-label': 'Animal' }, animals), el('div', { cls: 'rounds', role: 'group', 'aria-label': 'Colour' }, colours)));
+  }
+  const honest = () => el('p', { cls: 'mut' }, 'Only play with people you know: the computers connect directly, so the others can see your internet address.');
+  function friendsPage(head, add) {
+    const net = SC.net;
+    if (!net || !net.host || !F) { head('Play with friends'); add(el('p', {}, 'Playing with friends does not work here.')); return; }
+    if (net.state === 'connecting') {
+      head('Play with friends'); add(el('p', { role: 'status' }, net.preparing ? 'Getting the school ready\u2026' : 'Connecting\u2026'), btn('Cancel', () => { net.leave(); netErr = ''; refresh(); }, { 'data-first-net': '1', 'data-k': 'cancel' })); return;
+    }
+    if (online()) { roomPage(head, add, net); return; }
+    if (netErr) {
+      head('That did not work'); add(el('p', { cls: 'warn', role: 'alert' }, netErr), btn('Try again', () => { netErr = ''; refresh(); const f = box.querySelector('[data-k=code]'); if (f && code) f.focus(); }, { cls: 'b go', 'data-first-net': '1', 'data-k': 'again' })); return;
+    }
+    const linked = invite != null;
+    head(linked ? 'Join your friends' : 'Play with friends'); const you = [el('h3', {}, 'This is you'), picker()];
+    const input = el('input', { type: 'text', value: code, placeholder: '6 letters and numbers', 'aria-label': 'Room code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, enterKeyHint: 'go', 'data-k': 'code' });
+    input.addEventListener('input', () => { const t = tidy(input.value); if (input.value !== t) input.value = t; code = t; });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); start('join'); } });
+    const join = [el('h3', {}, linked ? 'Room code' : 'Join a room'), el('div', { cls: 'join' }, input, btn('Join', () => start('join'), { cls: linked ? 'b go' : 'b', 'data-k': 'join' })), codeNote ? el('p', { cls: 'warn', role: 'alert' }, codeNote) : null];
+    const make = btn(linked ? 'Make my own room instead' : 'Make a room', () => { forget(); start('host'); }, { cls: linked ? 'b' : 'b go', 'data-k': 'host' });
+    (linked ? [...join, ...you, honest(), make] : [...you, make, ...join, honest()]).forEach((n) => { if (n) add(n); });
+  }
+  function roomPage(head, add, net) {
+    const host = net.state === 'host', link = location.origin + location.pathname + '?join=' + net.code, others = net.players ? [...net.players.values()] : [];
+    head(host ? 'Your room' : 'You are in a room'); if (netErr) add(el('p', { cls: 'warn', role: 'alert' }, netErr)); if (net.note) add(el('p', { role: 'status' }, net.note));
+    add(el('div', { cls: 'code', 'aria-label': 'Room code ' + String(net.code).split('').join(' ') }, net.code));
+    const shown = el('input', { cls: 'link', type: 'text', readOnly: true, value: link, 'aria-label': 'Link to the room', 'data-k': 'link' });
+    const copy = () => { const no = () => { linkNote = net.code; refresh(); const i = box.querySelector('[data-k=link]'); if (i) { i.focus(); i.select(); } }; if (!navigator.clipboard) { no(); return; } navigator.clipboard.writeText(link).then(() => say('Link copied'), no); copyB.textContent = 'Link copied'; };
+    const copyB = btn('Copy link', copy, { 'data-k': 'copy' });
+    add(el('div', { cls: 'two' }, copyB, navigator.share ? btn('Share', () => { navigator.share({ title: 'Walk through the school', url: link }).catch(() => {}); }, { 'data-k': 'share' }) : null));
+    if (linkNote === net.code) add(el('p', { cls: 'mut' }, 'Copying is not allowed here. Copy this link yourself:'), shown);
+    if (host) add(el('p', {}, 'Send the link to your friends. They must open it while you are playing.'));
+    add(btn(begun ? 'Continue' : ready ? 'Start playing' : stateText, play, { cls: 'b go', disabled: !begun && !ready, 'data-first-net': '1', 'data-k': 'play' }));
+    const row = (look, mark, extra) => el('li', {}, el('i', { style: 'background:' + F.colours[(look && look.colour) || 0][1] }), el('span', {}, F.name(look) + mark), extra);
+    add(el('h3', {}, 'Players: ' + (others.length + 1)), el('ul', { cls: 'who' }, row(myLook(), host ? ' (you, made the room)' : ' (you)'),
+      others.map((p) => row(p.look, p.host ? ' (made the room)' : '', !host ? null : asking === p.id ? [el('b', {}, 'Remove?'), btn('Yes', () => { asking = null; net.kick(p.id); refresh(); }, { 'data-k': 'yes' }), btn('No', () => { asking = null; refresh(); }, { 'data-k': 'no' })] : btn('Remove', () => { asking = p.id; refresh(); const n = box.querySelector('[data-k=no]'); if (n) n.focus(); }, { 'data-k': 'r' + String(p.id).replace(/[^\w-]/g, ''), 'aria-label': 'Remove ' + F.name(p.look) })))));
+    if (!others.length) add(el('p', { cls: 'mut' }, 'Nobody else is here yet.'));
+    add(btn(picking ? 'Done choosing' : 'Change animal or colour', () => { picking = !picking; refresh(); }, { 'aria-expanded': String(picking), 'data-k': 'pick' })); if (picking) add(picker());
+    add(btn('Leave room', () => { net.leave(); netErr = ''; asking = null; showLine(); refresh(); }, { 'data-k': 'leave' }));
+    if (host) add(el('p', { cls: 'mut' }, 'If you leave, the room closes for everybody.'));
+    add(honest());
+  }
 
   /* ---------- map ---------- */
   const GROUPS = [['Corridors', '#59616b', ['corridor', 'lobby']], ['Classrooms', '#35597c', ['classroom', 'lecture', 'amphi']], ['Labs and workshops', '#2f6b62', ['lab', 'elab', 'workshop']], ['Library and dining', '#7a5a2b', ['library', 'hall', 'canteen', 'kitchen', 'gym', 'terrace']], ['Offices', '#64507c', ['office', 'staff']], ['Toilets', '#2b6f86', ['wc']], ['Stairs and lift', '#8a8f96', ['stairs', 'lift']], ['Other', '#4a4641', []]];
@@ -445,5 +568,6 @@
     cv.addEventListener('wheel', (e) => { e.preventDefault(); const p = xy(e); zoomBy(Math.exp(-Math.max(-300, Math.min(300, e.deltaY * (e.deltaMode ? 33 : 1))) * 0.0016), p[0], p[1]); }, { passive: false });
   }
 
+  showLine();
   SC.ui = { say, openMap, openMenu, close: resume, go, spot, touch: setTouch, start: openStart, showRooms: false, get open() { return open; } };
 })();

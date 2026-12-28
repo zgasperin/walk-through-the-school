@@ -7,9 +7,32 @@
 
   /* ---------- helpers: many colours in one mesh, canvas screens ---------- */
   const vcs = {};
-  function vcMat(metal) { // one material for everything coloured through its vertices
-    const k = metal ? 'm' : 'p';
-    return vcs[k] || (vcs[k] = SC.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: metal ? 0.32 : 0.6, metalness: metal ? 0.65 : 0 })));
+  function vcMat(metal, sf) { // one material for everything coloured through its vertices; sf: it has surface patterns (sfU)
+    const k = (metal ? 'm' : 'p') + (sf ? 's' : '');
+    if (vcs[k]) return vcs[k];
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: metal ? 0.32 : 0.6, metalness: metal ? 0.65 : 0 });
+    if (sf) m.userData.surf = 0; // the layer of each part is in sfU
+    return (vcs[k] = SC.patch(m));
+  }
+  let boardM = null;
+  function boards() {
+    if (!boardM) { boardM = new THREE.MeshStandardMaterial({ color: new THREE.Color('#96643a').convertSRGBToLinear(), roughness: 0.45 }); boardM.userData.surf = window.RE.surf.index.wood; SC.patch(boardM); }
+    return boardM;
+  }
+  // boards run along the front of the stage (u = x), like the lid of the trapdoor
+  function boardsUV(group) {
+    group.children.forEach((m) => { const p = m.geometry.attributes.position, a = new Float32Array(p.count * 3), T = window.RE.surf.tile[m.material.userData.surf]; for (let i = 0; i < p.count; i++) a.set([p.getX(i) / T, p.getZ(i) / T, m.material.userData.surf], i * 3); m.geometry.setAttribute('sfU', new THREE.BufferAttribute(a, 3)); });
+  }
+  function curtainMat() {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+    if (SC.tx && window.RE.surf) m.userData.surf = window.RE.surf.index.cloth;
+    return SC.patch(m);
+  }
+  // sfU for a curtain sheet that is shown w by h metres (the geometry is 1 wide). Returns the geometry, a copy unless own
+  function drape(g, m, w, h, own) {
+    const q = own ? g : g.clone(), uv = g.attributes.uv, l = m.userData.surf, T = window.RE.surf.tile[l], a = new Float32Array(uv.count * 3); // heavy cloth: drawn out downwards, so the weave does not flicker
+    for (let i = 0; i < uv.count; i++) a.set([uv.getY(i) * h / (T * 6), uv.getX(i) * w / (T * 2), l], i * 3);
+    q.setAttribute('sfU', new THREE.BufferAttribute(a, 3)); return q;
   }
   // Merge a drawn group into one mesh with vertex colours (a second one for metal). Textured, see-through and glowing parts stay as they are.
   function fuse(g, one) {
@@ -23,7 +46,9 @@
       const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 3), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, i = 0;
       l.forEach((m) => { const q = m.geometry, n = q.attributes.position.count, c = m.material.color; P.set(q.attributes.position.array, v * 3); N.set(q.attributes.normal.array, v * 3); for (let j = 0; j < n; j++) { C[(v + j) * 3] = c.r; C[(v + j) * 3 + 1] = c.g; C[(v + j) * 3 + 2] = c.b; } for (let j = 0; j < q.index.count; j++) I[i + j] = q.index.array[j] + v; v += n; i += q.index.count; });
       const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.BufferAttribute(N, 3)); q.setAttribute('color', new THREE.BufferAttribute(C, 3)); q.setIndex(new THREE.BufferAttribute(I, 1));
-      const me = new THREE.Mesh(q, vcMat(k)); me.userData.noBake = true; out.add(me);
+      const sf = l.some((m) => m.geometry.attributes.sfU);
+      if (sf) { const S = new Float32Array(nv * 3); let o = 0; l.forEach((m) => { const a = m.geometry.attributes, n = a.position.count; if (a.sfU) S.set(a.sfU.array, o * 3); else for (let j = o; j < o + n; j++) S[j * 3 + 2] = -1; o += n; }); q.setAttribute('sfU', new THREE.BufferAttribute(S, 3)); }
+      const me = new THREE.Mesh(q, vcMat(k, sf)); me.userData.noBake = true; out.add(me);
     });
     return out;
   }
@@ -59,12 +84,23 @@
     const move = (i, to, s) => { const a = ang[i]; SC.animate(s || 0.3, (k) => { setFlap(i, lerp(a, to, k)); B.instanceMatrix.needsUpdate = true; }); };
     let taken = -1;
     const f = R.fixture({ name: 'Tip-up seat', x: 0, y: 0, z: 0, obj: g, boxes: o.boxes, tip: 'E: sit down', use: (q, hit) => {
-      if (SC.player.seat || !hit || !hit.local) return; const i = near(hit.local), s = list[i]; if (taken >= 0) move(taken, -1.38); taken = i; move(i, 0); SC.sound('wood', { at: [R.x0 + s.x, R.y0 + s.y + 0.5, R.z0 + s.z], vol: 0.3 });
+      if (SC.player.seat || !hit || !hit.local) return; const i = near(hit.local), s = list[i]; if (theirs.has(i)) { SC.say('Somebody is sitting there'); return; } if (taken >= 0) move(taken, -1.38); taken = i; move(i, 0); SC.sound('wood', { at: [R.x0 + s.x, R.y0 + s.y + 0.5, R.z0 + s.z], vol: 0.3 });
       SC.sit(R.x0 + s.x, R.y0 + s.y + o.eye, R.z0 + s.z - 0.3, 0, { leave: () => { if (taken === i) taken = -1; move(i, -1.38, 0.45); SC.after(0.4, () => SC.sound('wood', { at: [R.x0 + s.x, R.y0 + s.y + 0.5, R.z0 + s.z], vol: 0.35 })); } });
     } });
     // invisible audience: seats flap up and down
-    f.flap = (sec) => { let t = 0; const off = SC.tick((dt) => { t += dt; for (let i = 0; i < n; i++) if (i !== taken) setFlap(i, t >= sec ? -1.38 : -1.38 + 0.55 * Math.max(0, Math.sin(t * (9 + (i * 7) % 5) + i * 2.1)) * Math.min(1, (sec - t) * 2)); B.instanceMatrix.needsUpdate = true; if (t >= sec) off(); }); };
-    f.list = list; f.ang = ang; return f;
+    f.flap = (sec) => { let t = 0; const off = SC.tick((dt) => { t += dt; for (let i = 0; i < n; i++) if (i !== taken && !theirs.has(i)) setFlap(i, t >= sec ? -1.38 : -1.38 + 0.55 * Math.max(0, Math.sin(t * (9 + (i * 7) % 5) + i * 2.1)) * Math.min(1, (sec - t) * 2)); B.instanceMatrix.needsUpdate = true; if (t >= sec) off(); }); };
+    // playing with friends: the seat under a friend who sits is down; no message is needed, their places are known
+    const theirs = new Map(); // seat -> friend
+    const seatAt = (p) => (p.sit ? list.findIndex((s) => Math.abs(R.x0 + s.x - p.pos.x) < 0.3 && Math.abs(R.z0 + s.z - 0.3 - p.pos.z) < 0.3 && Math.abs(R.y0 + s.y - p.pos.y) < 0.6) : -1);
+    const friends = () => {
+      const net = SC.net, now = new Map(); if ((!net || !net.players.size) && !theirs.size) return;
+      if (net) net.players.forEach((p) => { const i = seatAt(p); if (i >= 0) now.set(i, p.id); });
+      theirs.forEach((id, i) => { if (!now.has(i)) { theirs.delete(i); if (i !== taken) move(i, -1.38, 0.45); } });
+      now.forEach((id, i) => { if (!theirs.has(i)) { theirs.set(i, id); if (i !== taken) move(i, 0); } });
+    };
+    SC.tick(friends);
+    if (SC.friends && SC.friends.poses) SC.friends.poses.push((p) => { const i = seatAt(p); if (i < 0) return null; const s = list[i]; return { sit: true, seatY: R.y0 + s.y + o.hy + 0.02, x: R.x0 + s.x, z: R.z0 + s.z - 0.3, yaw: 0 }; });
+    f.list = list; f.ang = ang; f.theirs = theirs; return f;
   }
 
   /* ---------- confetti and smoke ---------- */
@@ -233,7 +269,7 @@
       box(0.8, 0.02, 0.5, 4.6, 0.014, 1.15, m); [[0.8, 0.02, 4.6, 0.91], [0.8, 0.02, 4.6, 1.39], [0.02, 0.5, 4.21, 1.15], [0.02, 0.5, 4.99, 1.15]].forEach(([w, dd, x, z]) => box(w, 0.26, dd, x, 0.014, z, m));
       f.updateMatrixWorld(true); fuse(f).children.slice().forEach((q) => g.add(q));
       // stage boards
-      const Q = new SC.Mesher(), fm = SC.floorMat('wood'); SC.subtract([0, 0, SX, SZ], [TRAP]).forEach(([x0, z0, x1, z1]) => Q.quad(fm, [x0, ST, z0], [x1, ST, z0], [x1, ST, z1], [x0, ST, z1], [0, 1, 0], [[z0 / 1.6, x0 / 1.6], [z0 / 1.6, x1 / 1.6], [z1 / 1.6, x1 / 1.6], [z1 / 1.6, x0 / 1.6]])); g.add(Q.build());
+      const Q = new SC.Mesher(), fm = SC.tx && RE.surf ? boards() : SC.floorMat('wood'); SC.subtract([0, 0, SX, SZ], [TRAP]).forEach(([x0, z0, x1, z1]) => Q.quad(fm, [x0, ST, z0], [x1, ST, z0], [x1, ST, z1], [x0, ST, z1], [0, 1, 0], [[z0 / 1.6, x0 / 1.6], [z0 / 1.6, x1 / 1.6], [z1 / 1.6, x1 / 1.6], [z1 / 1.6, x0 / 1.6]])); g.add(Q.build()); if (fm.userData.surf != null) boardsUV(g.children[g.children.length - 1]);
       // small lights at the steps
       const lamp = K.mat('#fff0c8', { emissive: '#ffcf7a', glow: 0.9, rough: 0.5 }); for (let i = 1; i <= NR; i++) [AX0 + 0.07, AX1 - 0.07].forEach((x) => K.box(g, 0.1, 0.03, 0.012, x, i * RISE - 0.075, ROW0 + i * PITCH - 0.006, lamp)); [0, 1, 2].forEach((i) => K.box(g, 0.012, 0.03, 0.1, EX + 0.006, (i + 1) * RISE - 0.075, ROW0 + (i + 1) * PITCH + 0.3, lamp)); [3.2, 5.4, 7.6].forEach((z) => K.box(g, 0.012, 0.03, 0.12, R.w - 0.01, 0.3, z, lamp));
       for (let i = 0; i < 9; i++) { const x = 0.9 + i * 0.86; K.box(g, 0.2, 0.05, 0.008, x, ST + 0.006, SZ - 0.105, lamp); }
@@ -270,7 +306,7 @@
 
     /* curtain */
     const cg = new THREE.PlaneGeometry(1, 2.94, 90, 1), cc = new Float32Array(cg.attributes.position.count * 3); { const p = cg.attributes.position, base = new THREE.Color('#a11c2c').convertSRGBToLinear(); for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 0.5, w = Math.sin(x * TAU * 11); p.setX(i, x); p.setZ(i, w * 0.05); p.setY(i, p.getY(i) + 1.47); const s = 0.62 + 0.38 * (w * 0.5 + 0.5); base.toArray(cc, i * 3); for (let k = 0; k < 3; k++) cc[i * 3 + k] *= s; } cg.setAttribute('color', new THREE.BufferAttribute(cc, 3)); cg.computeVertexNormals(); }
-    const cm = SC.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })), cur = new THREE.Group(), cL = new THREE.Mesh(cg, cm), cR = new THREE.Mesh(cg, cm), val = new THREE.Mesh(cg, cm); cR.position.x = CURT.x1 - CURT.x0; val.scale.set(CURT.x1 - CURT.x0, 0.13, 0.8); val.position.set(0, 2.5, 0.035); cur.add(cL, cR, val);
+    const cm = curtainMat(), cur = new THREE.Group(), cL = new THREE.Mesh(cg, cm), cR = new THREE.Mesh(cg, cm), val = new THREE.Mesh(SC.tx && window.RE.surf ? drape(cg, cm, (CURT.x1 - CURT.x0), 0.4) : cg, cm); if (cm.userData.surf != null) drape(cg, cm, 2, 2.94, true); cR.position.x = CURT.x1 - CURT.x0; val.scale.set(CURT.x1 - CURT.x0, 0.13, 0.8); val.position.set(0, 2.5, 0.035); cur.add(cL, cR, val);
     const half = (CURT.x1 - CURT.x0) / 2, setCur = (k) => { S.curtain = k; const w = lerp(half + 0.03, 0.62, k); cL.scale.x = w; cR.scale.x = -w; const n = 1 + k * 0.6; cL.scale.z = cR.scale.z = n; };
     const curBoxes = () => { const w = lerp(half, 0.62, S.curtain); return [[w, 2.94, 0.14, w / 2, 0, 0], [w, 2.94, 0.14, 2 * half - w / 2, 0, 0]]; };
     const curtain = R.fixture({ name: 'Curtain', x: CURT.x0, y: ST, z: CURT.z, obj: cur, solid: false, boxes: [], tip: () => (S.curtain > 0.5 ? 'E: close the curtain' : 'E: open the curtain'), use: () => pull() });
@@ -280,7 +316,7 @@
 
     /* trapdoor */
     const trap = { k: 0, floor: SC.addFloor(R.x0 + TRAP[0], R.z0 + TRAP[1], R.x0 + TRAP[2], R.z0 + TRAP[3], R.y0 + ST) }, tw = TRAP[2] - TRAP[0], td = TRAP[3] - TRAP[1];
-    const lid = new THREE.Group(); { const g = new THREE.Group(); for (let i = 0; i < 5; i++) K.box(g, tw - 0.02, 0.032, td / 5 - 0.006, 0, -0.033, td / 5 * (i + 0.5), M(i % 2 ? '#8e6034' : '#99693b', 0.45)); K.box(g, 0.05, 0.03, td - 0.06, -tw * 0.35, -0.062, td / 2, dark); K.box(g, 0.05, 0.03, td - 0.06, tw * 0.35, -0.062, td / 2, dark); K.torus(g, 0.035, 0.006, 0, 0.004, td - 0.09, M('#d0a844', 0.3), { rot: [PI / 2, 0, 0] }); lid.add(fuse(g, true)); }
+    const lid = new THREE.Group(); { const g = new THREE.Group(); for (let i = 0; i < 5; i++) K.box(g, tw - 0.02, 0.032, td / 5 - 0.006, 0, -0.033, td / 5 * (i + 0.5), SC.tx ? K.mat('#96643a', { rough: 0.45, tex: 'wood' }) : M(i % 2 ? '#8e6034' : '#99693b', 0.45)); K.box(g, 0.05, 0.03, td - 0.06, -tw * 0.35, -0.062, td / 2, dark); K.box(g, 0.05, 0.03, td - 0.06, tw * 0.35, -0.062, td / 2, dark); K.torus(g, 0.035, 0.006, 0, 0.004, td - 0.09, M('#d0a844', 0.3), { rot: [PI / 2, 0, 0] }); lid.add(fuse(g, true)); }
     const inPit = () => { const x = pl.pos.x - R.x0, z = pl.pos.z - R.z0; return x > TRAP[0] - 0.24 && x < TRAP[2] + 0.24 && z > TRAP[1] - 0.24 && z < TRAP[3] + 0.24 && pl.pos.y < R.y0 + ST - 0.1 && pl.pos.y > R.y0 - 0.3; };
     const trapF = R.fixture({ name: 'Trapdoor', x: (TRAP[0] + TRAP[2]) / 2, y: ST, z: TRAP[1], obj: (() => { const g = new THREE.Group(); g.add(lid); return g; })(), boxes: [[tw, 0.035, td, 0, -0.036, td / 2]], tip: () => (trap.goal ? 'E: close' : 'E: open'), use: () => trapGo() });
     let stopT = null; function trapGo() {

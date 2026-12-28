@@ -15,13 +15,13 @@
   const instanced = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; for (let i = 0; i < n; i++) m.setMatrixAt(i, NONE); return m; };
 
   /* Merge everything without a texture into one mesh with colours in the vertices: one draw call instead of one per colour. */
-  let paint = null;
+  let paint = null, paintS = null; // paintS: the same with surface patterns, one layer per vertex in sfU
   function flat(group, plain) {
     paint = paint || SC.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.03 })); const b = K.bake(group), out = new THREE.Group(), l = []; b.children.slice().forEach((m) => { if (m.isInstancedMesh || m.userData.noBake || m.material.map && !plain || m.material.transparent) { m.userData.noBake = true; out.add(m); } else l.push(m); });
     if (l.length) {
       let nv = 0, ni = 0; l.forEach((m) => { nv += m.geometry.attributes.position.count; ni += m.geometry.index.count; }); const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 3), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, i = 0;
       l.forEach((m) => { const a = m.geometry.attributes, x = m.geometry.index.array, c = m.material.color, n = a.position.count; P.set(a.position.array, v * 3); N.set(a.normal.array, v * 3); for (let k = v; k < v + n; k++) { C[k * 3] = c.r; C[k * 3 + 1] = c.g; C[k * 3 + 2] = c.b; } for (let k = 0; k < x.length; k++) I[i + k] = x[k] + v; v += n; i += x.length; });
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); const me = new THREE.Mesh(g, paint); me.userData.noBake = true; out.add(me);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); let m = paint; if (l.some((q) => q.geometry.attributes.sfU)) { const S = new Float32Array(nv * 3); let o = 0; l.forEach((q) => { const a = q.geometry.attributes, n = a.position.count; if (a.sfU) S.set(a.sfU.array, o * 3); else for (let j = o; j < o + n; j++) S[j * 3 + 2] = -1; o += n; }); g.setAttribute('sfU', new THREE.BufferAttribute(S, 3)); if (!paintS) { paintS = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.03 }); paintS.userData.surf = 0; SC.patch(paintS); } m = paintS; } const me = new THREE.Mesh(g, m); me.userData.noBake = true; out.add(me);
     }
     return out;
   }
@@ -34,15 +34,16 @@
   const titleOf = (r) => { if (!r.data.title) { r.data.title = title(); r.name = r.data.title; } return r.data.title; };
 
   /* ---------- quads with one texture, merged by hand ---------- */
-  function Batch() { this.p = []; this.n = []; this.t = []; this.i = []; }
+  function Batch() { this.p = []; this.n = []; this.t = []; this.i = []; this.s = []; this.layer = -1; } // layer >= 0: surface pattern of the next quads
   // corner o, edges u and v in the space of T; uv = [u0,v0,u1,v1]
   Batch.prototype.rect = function (T, ox, oy, oz, ux, uy, uz, vx, vy, vz, u0, v0, u1, v1) {
     const { p, n, t, i } = this, k = p.length / 3, c = T.c, s = T.s; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
     const X = nx * c + nz * s, Z = -nx * s + nz * c, put = (x, y, z) => p.push(T.x + x * c + z * s, y, T.z - x * s + z * c);
     put(ox, oy, oz); put(ox + ux, oy + uy, oz + uz); put(ox + ux + vx, oy + uy + vy, oz + uz + vz); put(ox + vx, oy + vy, oz + vz);
     n.push(X, ny, Z, X, ny, Z, X, ny, Z, X, ny, Z); t.push(u0, v0, u1, v0, u1, v1, u0, v1); i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    if (this.layer >= 0) { const q = window.RE.surf.tile[this.layer], a = Math.hypot(ux, uy, uz) / q, b = Math.hypot(vx, vy, vz) / q, o = ox * 3.7 + oy * 5.3, l = this.layer; this.s.push(o, o, l, o + a, o, l, o + a, o + b, l, o, o + b, l); }
   };
-  Batch.prototype.mesh = function (m) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.t, 2)); g.setIndex(this.i); const me = new THREE.Mesh(g, m); me.userData.noBake = true; return me; };
+  Batch.prototype.mesh = function (m) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.t, 2)); g.setIndex(this.i); if (this.s.length) g.setAttribute('sfU', new THREE.Float32BufferAttribute(this.s, 3)); const me = new THREE.Mesh(g, m); me.userData.noBake = true; return me; };
 
   /* ---------- book spines: 7 strips of 1.5 m, the 8th holds paper and darkness ---------- */
   const COL = ['#8c2f2a', '#23476b', '#2f6146', '#c9a13b', '#e4ddca', '#3b3a40', '#a65a2a', '#5a3b66', '#7f9db0', '#d8d3c4', '#b7442f', '#1f3a34', '#c8b48a', '#46719a', '#f0ece0', '#6e2436', '#7a8a4a', '#d98a3a'];
@@ -63,7 +64,9 @@
       }
       g.fillStyle = '#e2d8bf'; g.fillRect(0, 896, 512, 128); g.fillStyle = 'rgba(120,100,70,.35)'; for (let i = 0; i < 60; i++) g.fillRect(0, 898 + i * 2.1, 512, 0.8); g.fillStyle = '#0d0b0a'; g.fillRect(512, 896, 512, 128);
     });
-    tex.anisotropy = 8; strips = { S, mat: K.mat('#ffffff', { map: tex, rough: 0.75 }) }; return strips.mat;
+    tex.anisotropy = 8; strips = { S, mat: K.mat('#ffffff', { map: tex, rough: 0.75 }) };
+    if (SC.tx && window.RE.surf) { const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }); m.userData.surf = window.RE.surf.index.paper; strips.mat = SC.patch(m); strips.tx = window.RE.surf.index; }
+    return strips.mat;
   }
   // One row of books from xa to xb standing on y, front edge at z. Returns the end of the row.
   function row(B, T, xa, xb, y, z, room, r) {
@@ -72,8 +75,9 @@
     let last = null, lastH = 0;
     while (x < xb - 0.02) {
       const j = Math.floor(r() * 7), l = S[j]; let i = Math.floor(r() * l.length), n = 1 + Math.floor(r() * 4), w = 0; const i0 = i; while (n-- && i < l.length && x + w + l[i][2] <= xb) w += l[i++][2]; if (!w) break;
+      if (strips.tx) B.layer = j % 2 ? strips.tx.fabric : strips.tx.paper; // cloth bound and paper covers
       const h = Math.min(room, 0.185 + r() * 0.085), zf = z - r() * 0.02, v1 = 1 - j / 8 - 0.002, v0 = 1 - (j + 1) / 8 + 0.002;
-      B.rect(T, x, y, zf, w, 0, 0, 0, h, 0, l[i0][0], v0, l[i - 1][1], v1); B.rect(T, x, y + h, zf, w, 0, 0, 0, 0, -D, 0.02, 0.02, 0.4, 0.1);
+      B.rect(T, x, y, zf, w, 0, 0, 0, h, 0, l[i0][0], v0, l[i - 1][1], v1); const cover = B.layer; if (strips.tx) B.layer = strips.tx.paper; B.rect(T, x, y + h, zf, w, 0, 0, 0, 0, -D, 0.02, 0.02, 0.4, 0.1); B.layer = cover;
       if (!last || h > lastH + 0.02) side(x, h, l[i0], -1, j); if (last && lastH > h + 0.02) side(x, lastH, last[0], 1, last[1]); last = [l[i - 1], j]; lastH = h; x += w + (r() < 0.12 ? 0.012 : 0.0005);
     }
     if (last) side(x, lastH, last[0], 1, last[1]);
@@ -179,10 +183,10 @@
     use(r) { SC.promote(r); const y = SC.player.yaw, dx = -Math.sin(y), dz = -Math.cos(y); let t = 0; SC.sound('swish', { at: [r.x, r.y, r.z], vol: 0.5 }); if (r.rolling) r.rolling(); const off = (r.rolling = SC.tick((dt) => { t += dt; if (t > 1.6 || r.gone) { off(); r.rolling = null; return; } if (!r.b) return; const v = 2.1 * (1 - t / 1.6), c = r.b.velocity; if (t > 0.2 && Math.hypot(c.x, c.z) < v * 0.3) { off(); r.rolling = null; return; } r.b.wakeUp(); c.x = dx * v; c.z = dz * v; })); } });
 
   /* ---------- ladder and telescope take over walking ---------- */
-  let climb = null, scope = null, hooked = false, zoom = 1;
+  let climb = null, scope = null, hooked = false, zoom = 1, ladder = null; // ladder: playing with friends
   function hook() { if (hooked) return; hooked = true; SC.player.hooks.push(climbing, looking); const l = SC.look; SC.look = (x, y, s) => l(x, y, s * zoom); }
   function climbing(dt, f, s) {
-    const L = climb, p = SC.player; if (!L) return false; if (Math.hypot(p.pos.x - L.x, p.pos.z - L.pz) > 0.8 || Math.abs(p.pos.y - L.h - L.y) > 0.8) { leave(); return false; }
+    const L = climb, p = SC.player; if (!L) return false; if (ladder && ladder.lost) { ladder.rider = ladder.lost; ladder.lost = 0; leave(); ladder.put(ladder.x); SC.say('Somebody is using this'); return false; } if (Math.hypot(p.pos.x - L.x, p.pos.z - L.pz) > 0.8 || Math.abs(p.pos.y - L.h - L.y) > 0.8) { leave(); return false; }
     const h = L.h; L.h = clamp(h + f * 1.15 * dt, 0, 1.12); L.step += Math.abs(L.h - h); const vx = Math.cos(p.yaw) * s * 1.25; if (vx) { L.x = clamp(L.x + vx * dt, L.x0, L.x1); L.obj.position.x = L.f.x = L.x; L.roll += Math.abs(vx) * dt; }
     if (L.step > 0.28) { L.step = 0; SC.sound('step', { vol: 0.3, floor: 'wood' }); } if (L.roll > 0.45) { L.roll = 0; SC.sound('wood', { vol: 0.15, at: [L.x, 0.1, L.pz] }); }
     p.pos.set(L.x, L.y + L.h, L.pz); p.vel.set(0, 0, 0); p.vy = 0; p.ground = true; if ((L.h <= 0 && f < 0) || SC.keys.has('Space')) leave(); return true;
@@ -331,17 +335,37 @@
 
     // ---- ladder in front of the south wall
     const lg = new THREE.Group(), lo = K.mat('#8a5a30', { rough: 0.55 }), lean = 0.36; [-0.22, 0.22].forEach((x) => { K.rod(lg, [x, 0.08, 0.62], [x, 2.42, 0.62 - lean + 0.05], 0.022, lo, 6); K.cyl(lg, 0.05, 0.03, x, 0.05, 0.63, dark(), { axis: 'x', seg: 12 }); K.torus(lg, 0.03, 0.008, x, 2.38, 0.3, brass(), { rot: [0, PI / 2, 0] }); }); for (let i = 0; i < 8; i++) { const y = 0.28 + i * 0.28; K.box(lg, 0.44, 0.025, 0.09, 0, y, 0.62 - (lean - 0.05) * (y - 0.08) / 2.34, lo); }
-    const lb = [[0.5, 2.42, 0.1, 0, 0, 0.42], [0.5, 1.1, 0.12, 0, 0, 0.55]]; R.fixture({ name: 'Rolling ladder', x: 7.55, z: D - 0.31, rot: 180, obj: flat(lg), boxes: lb, tip: 'E: climb', use(f) { hook(); if (climb) return; f.setBoxes([]); climb = { f, obj: f.obj, boxes: lb, x: f.x, h: 0.28, y: R.y0, pz: f.z - 0.72, x0: R.x0 + 3.2, x1: R.x0 + 10.5, step: 0, roll: 0 }; SC.player.pos.set(f.x, R.y0 + 0.28, f.z - 0.72); SC.sound('step', { floor: 'wood', vol: 0.4 }); SC.say('W/S: climb, A/D: roll, E: take a book, Space: jump off'); } });
+    const lb = [[0.5, 2.42, 0.1, 0, 0, 0.42], [0.5, 1.1, 0.12, 0, 0, 0.55]]; R.fixture({ name: 'Rolling ladder', x: 7.55, z: D - 0.31, rot: 180, obj: flat(lg), boxes: lb, tip: 'E: climb', use(f) { hook(); if (climb) return; if (ladder && ladder.rider) { SC.say('Somebody is using this'); return; } f.setBoxes([]); if (ladder) ladder.net = null; climb = { f, obj: f.obj, boxes: lb, x: f.x, h: 0.28, y: R.y0, pz: f.z - 0.72, x0: R.x0 + 3.2, x1: R.x0 + 10.5, step: 0, roll: 0 }; SC.player.pos.set(f.x, R.y0 + 0.28, f.z - 0.72); SC.sound('step', { floor: 'wood', vol: 0.4 }); SC.say('W/S: climb, A/D: roll, E: take a book, Space: jump off'); } });
+
+    // one climber at a time, and the ladder stands where he rolled it: [rider, x]
+    const lf = SC.fixtures[SC.fixtures.length - 1];
+    if (SC.friends && SC.friends.sync) {
+      const F = SC.friends, mine = () => climb && climb.f === lf, who = () => (mine() ? (SC.net && SC.net.me) || 0 : ladder.rider), round = (x) => Math.round(x * 100) / 100;
+      ladder = { rider: 0, lost: 0, x: lf.x, net: null, put(x) { lf.x = lf.obj.position.x = x; lf.setBoxes(ladder.rider ? [] : lb); } };
+      F.sync('ladder', () => ladder.net || [who(), round(lf.x)], (v, from, reset) => {
+        if (!Array.isArray(v) || v.length !== 2 || typeof v[1] !== 'number' || !(v[1] >= R.x0 + 3.1 && v[1] <= R.x0 + 10.6) || (!reset && !F.mayUse(v[0], who(), from))) return false;
+        const other = v[0] && v[0] !== SC.net.me ? v[0] : 0; if (mine()) { if (other) { ladder.lost = other; ladder.x = v[1]; } return true; }
+        ladder.rider = other; ladder.net = v; ladder.put(v[1]); return true;
+      });
+      F.poses.push((p) => {
+        if (ladder.rider !== p.id) return null; const y = p.pos.y + 1.22, z = lf.z - (0.62 - 0.31 * (y - R.y0 - 0.08) / 2.34);
+        return { stand: true, speed: 0, yaw: PI, reach: [new THREE.Vector3(lf.obj.position.x + 0.22, y, z), new THREE.Vector3(lf.obj.position.x - 0.22, y, z)] };
+      });
+      F.gone.push((id) => { if (ladder.rider && (!id || ladder.rider === id)) { ladder.rider = 0; ladder.net = null; ladder.put(lf.x); } });
+    }
 
     // ---- secret: the red and gold book on the east wall opens the narrow shelf in the boxed-in shaft
     const DW2 = 0.975, DT = 0.22, dg = new THREE.Group(), DB = new Batch(), ds = shelf(dg, DB, { plain: true, bays: 1, rows: 6, H: 2.1, bw: DW2, T: DT, x: 0, z: 0, rot: 0 }, r); K.box(dg, DW2, 2.1, 0.012, 0, 0, -0.126, K.mat('#8a5a30')); K.box(dg, 0.12, 0.03, 0.03, -0.3, 1.05, -0.145, brass()); dg.add(DB.mesh(bm)); const inner = flat(dg), dr = new THREE.Group(); inner.position.set(-DW2 / 2, 0, -DT / 2); dr.add(inner);
     // hinge at the east wall, front corner: it swings out to the south and lies along the wall
     const DBX = [[DW2, 2.1, 0.24, -DW2 / 2, 0, -0.12]]; let open = 0, moving = false;
+    let wish = null; // playing with friends: open or shut is the same for everybody
     const turn = (f) => { if (moving) return; moving = true; const a = open; open = 1 - open; SC.sound('switch', { at: [f.x - 0.5, 1.3, f.z] }); SC.after(0.25, () => { SC.sound('door', { at: [f.x - 0.5, 1, f.z] }); SC.animate(1.5, (k) => { f.rot = 93 * (a + (open - a) * k); f.obj.rotation.y = f.rot * DEG; if (k > 0.03) f.setBoxes(DBX); }, () => { moving = false; f.setBoxes(DBX); }); }); };
     const back = (h) => h.local.z < -0.2;
-    const sd = R.fixture({ name: 'Bookshelf', x: 11.59, z: 2.3, obj: dr, boxes: DBX, tip: (f, h) => (open || moving ? 'E: push it shut' : back(h) ? 'E: push' : shelfTip()), use(f, h) { if (back(h) || open) { turn(f); return; } if (moving) return; useShelf({ rot: 0, x: f.x - DW2 / 2, y: f.y, z: f.z - DT / 2, shelf: ds, keep }, { local: { x: h.local.x + DW2 / 2, y: h.local.y, z: h.local.z + DT / 2 } }); } });
+    const sd = R.fixture({ name: 'Bookshelf', x: 11.59, z: 2.3, obj: dr, boxes: DBX, tip: (f, h) => (open || moving ? 'E: push it shut' : back(h) ? 'E: push' : shelfTip()), use(f, h) { if (back(h) || open) { if (!SC.remoteUse) turn(f); return; } if (moving) return; useShelf({ rot: 0, x: f.x - DW2 / 2, y: f.y, z: f.z - DT / 2, shelf: ds, keep }, { local: { x: h.local.x + DW2 / 2, y: h.local.y, z: h.local.z + DT / 2 } }); } });
     // opening the door would leave dark gaps in the air: close them first
     const shut = () => keep.gaps.filter((g) => g.f.shelf === ds).forEach(keep.close);
+    const follow = () => { if (wish == null) return; if (moving) { SC.after(0.2, follow); return; } const o = wish; wish = null; if (open !== o) { shut(); turn(sd); } };
+    if (SC.friends && SC.friends.sync) SC.friends.sync('bookcase', () => (wish != null ? wish : open), (v) => { if (v !== 0 && v !== 1) return false; wish = v; follow(); return true; });
     const sb = new THREE.Group(), red = K.mat('#a3201c', { rough: 0.35 }); K.box(sb, 0.045, 0.25, 0.19, 0, 0, -0.095, red); [0.03, 0.05, 0.2].forEach((y) => K.box(sb, 0.047, 0.007, 0.192, 0, y, -0.095, brass())); const sbb = flat(sb), sbo = new THREE.Group(); sbo.add(sbb);
     R.fixture({ name: '“Do Not Pull This One”', x: W - 0.317, y: 1.114, z: 4.95, rot: 270, obj: sbo, boxes: [[0.05, 0.25, 0.05, 0, 0, 0.0]], tip: 'E: pull it out', use(f) { if (moving) return; shut(); SC.animate(0.35, (k) => { sbb.rotation.x = Math.sin(k * PI) * 0.45; sbb.position.z = Math.sin(k * PI) * 0.03; }); if (!open && !sd.found) { sd.found = true; SC.after(0.5, () => SC.say('Something clicks behind the desk.')); } turn(sd); } });
     // inside: fairy lights, chest

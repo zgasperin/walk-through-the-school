@@ -6,11 +6,14 @@
   /* ---------- events ---------- */
   const subs = {}; SC.on = (e, f) => { (subs[e] = subs[e] || []).push(f); }; SC.emit = (e, a, b) => { (subs[e] || []).forEach((f) => { try { f(a, b); } catch (x) { console.error('event ' + e, x); } }); };
   const ticks = []; SC.tick = (f) => { ticks.push(f); return () => { const i = ticks.indexOf(f); if (i >= 0) ticks.splice(i, 1); }; };
-  SC.after = (s, f) => { let t = 0; const off = SC.tick((dt) => { t += dt; if (t >= s) { off(); f(); } }); return off; };
+  // js/mod/net.js: a use() of another player is run again here (SC.remoteUse: no effects on this player). SC.useCtx = what is being used, so that what it makes gets the same nid everywhere.
+  SC.as = (ctx, remote, fn) => { const c = SC.useCtx, r = SC.remoteUse; SC.useCtx = ctx; SC.remoteUse = remote; try { return fn(); } finally { SC.useCtx = c; SC.remoteUse = r; } };
+  const later = (f) => { const c = SC.useCtx, r = SC.remoteUse; return f && (c || r) ? (a) => SC.as(c, r, () => f(a)) : f; };
+  SC.after = (s, f) => { f = later(f); let t = 0; const off = SC.tick((dt) => { t += dt; if (t >= s) { off(); f(); } }); return off; };
   // run f(k) with k 0..1 over s seconds, then end()
-  SC.animate = (s, f, end) => { let t = 0; const off = SC.tick((dt) => { t = Math.min(1, t + dt / s); f(t * t * (3 - 2 * t)); if (t >= 1) { off(); if (end) end(); } }); return off; };
-  SC.sounds = SC.sounds || {}; SC.sound = (n, o) => { if (SC.playSound) SC.playSound(n, o || {}); };
-  SC.say = (t, s) => { if (SC.ui && SC.ui.say) SC.ui.say(t, s); };
+  SC.animate = (s, f, end) => { f = later(f); end = later(end); let t = 0; const off = SC.tick((dt) => { t = Math.min(1, t + dt / s); f(t * t * (3 - 2 * t)); if (t >= 1) { off(); if (end) end(); } }); return off; };
+  SC.sounds = SC.sounds || {}; SC.sound = (n, o) => { if (SC.remoteUse && !(o && o.at)) return; if (SC.playSound) SC.playSound(n, o || {}); };
+  SC.say = (t, s) => { if (!SC.remoteUse && SC.ui && SC.ui.say) SC.ui.say(t, s); };
 
   /* ---------- kinds of things ---------- */
   // SC.type('ball', {label, size:[w,h,d], colors, props, build(g,w,h,d,S,p,item), mass, round:'ball'|'cyl', fixed, bounce, roll, shapes(item), tip, use(rec,hit), useHeld(rec), hit(rec,speed,other)})
@@ -31,13 +34,18 @@
   let seq = 1; const recs = (SC.things = new Map());
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S1 = new THREE.Vector3(1, 1, 1), T1 = V();
   // Put a thing into the world. o: {size:[w,h,d], colors, props, name, fixed, data}. Returns its record.
+  // nid: the same name for the same thing on every computer (js/mod/net.js). Things made while a room is furnished get 'room:number', the rest gets it from net.js.
+  let filling = null; const nid = (rec, c) => { if (filling) { const n = (filling.nseq = filling.nseq || {}); n[c] = (n[c] || 0) + 1; rec.nid = filling.id + c + n[c]; } else if (SC.useCtx) { const u = SC.useCtx; rec.nid = u.nid + '>' + (u.useN = (u.useN || 0) + 1); } return rec; };
+  SC.tx = SC.tx !== false; // surface patterns (lib/surfaces.js) on everything
+  if (!SC.tx) { const tx0 = RE.tx; RE.tx = (t, fn) => (/^(mod:|door:(?!frame-lab)|cupboard$)/.test(t) ? fn() : tx0(t, fn)); } // switched off: only the fab lab keeps them
   SC.put = function (type, x, y, z, rot, o, room) {
-    o = o || {}; const cat = RE.catalog[type]; if (!cat) { console.warn('unknown type', type); return null; }
+    o = o || {}; if (SC.tx && !(o.props && 'tx' in o.props)) o = Object.assign({}, o, { props: Object.assign({}, o.props, { tx: 1 }) }); const cat = RE.catalog[type]; if (!cat) { console.warn('unknown type', type); return null; }
     const d = types[type] || {}, sz = o.size ? { w: o.size[0], h: o.size[1], d: o.size[2] } : Object.assign({}, cat.size);
     const it = { id: 'x', type, name: o.name || cat.label, size: sz, colors: Object.assign({}, cat.colors, o.colors), props: Object.assign({}, cat.props, o.props) }; if (o.finish) it.finish = o.finish;
     const rec = { id: 't' + seq++, kind: 'thing', type, def: d, it, size: sz, name: it.name, room: room || SC.roomAt(x, y + 0.1, z) || SC.OUT, x, y, z, rot: rot || 0, fixed: o.fixed != null ? o.fixed : !!d.fixed, mass: o.mass || d.mass || clamp(sz.w * sz.h * sz.d * 130, 0.15, 60), data: o.data || {}, home: [x, y, z, rot || 0] };
-    rec.tpl = template(it); recs.set(rec.id, rec); solids(rec);
+    nid(rec, ':'); rec.tpl = template(it); recs.set(rec.id, rec); solids(rec);
     if (rec.room.live) instance(rec.room, [rec]); else (rec.room.pending = rec.room.pending || []).push(rec);
+    if (!filling) SC.emit('put', rec);
     return rec;
   };
   const shapesOf = (rec) => { const d = rec.def, it = rec.it, s = rec.size; if (d.shapes) return typeof d.shapes === 'function' ? d.shapes(it, s.w, s.h, s.d) : d.shapes; return SC.defaultShapes ? SC.defaultShapes(it) : [[s.w, s.h, s.d, 0, 0, 0]]; };
@@ -60,15 +68,17 @@
     rec.obj = rec.tpl.obj.clone(true); rec.obj.position.set(rec.x, rec.y, rec.z); rec.obj.rotation.y = rec.rot * DEG; rec.quat = new THREE.Quaternion().setFromAxisAngle(Y, rec.rot * DEG); SC.loose.add(rec.obj); unsolid(rec); rec.loose = true; loose.add(rec); return rec.obj;
   }
   SC.promote = promote; const loose = (SC.looseThings = new Set());
-  SC.remove = function (rec) { if (!rec || rec.gone) return; rec.gone = true; if (held === rec) held = null; (rec.inst || []).forEach(([m, i]) => { m.setMatrixAt(i, ZERO); m.instanceMatrix.needsUpdate = true; }); unsolid(rec); if (rec.obj) SC.loose.remove(rec.obj); if (rec.b) { world.removeBody(rec.b); rec.b = null; } loose.delete(rec); recs.delete(rec.id); };
+  SC.remove = function (rec) { if (!rec || rec.gone) return; rec.gone = true; if (held === rec) held = null; (rec.inst || []).forEach(([m, i]) => { m.setMatrixAt(i, ZERO); m.instanceMatrix.needsUpdate = true; }); unsolid(rec); if (rec.obj) SC.loose.remove(rec.obj); if (rec.b) { world.removeBody(rec.b); rec.b = null; } loose.delete(rec); recs.delete(rec.id); SC.emit('remove', rec); };
   // A new loose thing that can fly at once, for example a snack out of a machine. v = [x,y,z] speed.
   SC.spawn = function (type, x, y, z, o, v) { const r = SC.put(type, x, y, z, (o && o.rot) || 0, o); if (!r) return null; promote(r); body(r); if (v) r.b.velocity.set(v[0], v[1], v[2]); r.b.wakeUp(); return r; };
 
   /* ---------- fixtures: things with moving parts that stay where they are ---------- */
   // SC.fixture({name, x,y,z, rot, obj, boxes:[[w,h,d,x,y,z]], pick:[w,h,d,x,y,z], solid=true, tip, use(f,hit), hit(f,rec,speed), room})
+  SC.fixtures = [];
   SC.fixture = function (f) {
-    f.kind = 'fixture'; f.rot = f.rot || 0; f.room = f.room || SC.roomAt(f.x, f.y + 0.2, f.z) || SC.OUT;
-    if (f.obj) { f.obj.position.set(f.x, f.y, f.z); f.obj.rotation.y = f.rot * DEG; f.obj.traverse((m) => { if (m.isMesh) SC.patch(m.material); }); (f.room.props || SC.scene).add(f.obj); }
+    SC.fixtures.push(f);
+    f.kind = 'fixture'; nid(f, '#'); f.rot = f.rot || 0; f.room = f.room || SC.roomAt(f.x, f.y + 0.2, f.z) || SC.OUT;
+    if (f.obj) { RE.sfFill(f.obj); f.obj.position.set(f.x, f.y, f.z); f.obj.rotation.y = f.rot * DEG; f.obj.traverse((m) => { if (m.isMesh) SC.patch(m.material); }); (f.room.props || SC.scene).add(f.obj); }
     f.setBoxes = (list) => { (f.cols || []).forEach((c) => { SC.delSolid(c); if (c.b) { world && world.removeBody(c.b); c.b = null; } }); f.cols = (list || []).map((b) => SC.solidAt(f.x, f.y, f.z, f.rot, b, { ref: f, ghost: f.solid === false })); };
     f.setBoxes(f.boxes || (f.pick ? [f.pick] : [])); if (f.pick && f.boxes) f.cols.push(SC.solidAt(f.x, f.y, f.z, f.rot, f.pick, { ref: f, ghost: true }));
     return f;
@@ -83,12 +93,12 @@
   function buildDoors() {
     P.cuts.forEach((c) => {
       if (!c.door) return;
-      const al = c.run === 'x', T = c.T != null ? c.T : c.wall ? 0.05 : 0.11, frame = new THREE.Group(), dark = K.mat(/white|wc|wood/.test(c.look) ? '#1f1c1a' : c.look === 'barn' ? '#8a5a2c' : '#1d1a19', { rough: 0.5 }), y0 = c.y0, H = c.y1 - c.y0, a = (al ? c.x : c.z) - c.w / 2, b = a + c.w, F = (u0, u1, y, h) => (al ? K.box(frame, u1 - u0, h, T * 2 + 0.03, (u0 + u1) / 2, y0 + y, c.z, dark) : K.box(frame, T * 2 + 0.03, h, u1 - u0, c.x, y0 + y, (u0 + u1) / 2, dark));
+      const al = c.run === 'x', T = c.T != null ? c.T : c.wall ? 0.05 : 0.11, frame = new THREE.Group(), tx = (n, fn) => (SC.tx ? RE.tx(n, fn) : fn()), dark = tx(c.lab ? 'door:frame-lab' : 'door:frame', () => K.mat(/white|wc|wood/.test(c.look) ? '#1f1c1a' : c.look === 'barn' ? '#8a5a2c' : '#1d1a19', { rough: 0.5 })), y0 = c.y0, H = c.y1 - c.y0, a = (al ? c.x : c.z) - c.w / 2, b = a + c.w, F = (u0, u1, y, h) => (al ? K.box(frame, u1 - u0, h, T * 2 + 0.03, (u0 + u1) / 2, y0 + y, c.z, dark) : K.box(frame, T * 2 + 0.03, h, u1 - u0, c.x, y0 + y, (u0 + u1) / 2, dark));
       F(a, a + 0.045, 0, H); F(b - 0.045, b, 0, H); F(a + 0.045, b - 0.045, H - 0.045, 0.045); const fb = K.bake(frame); c.group.add(fb);
       if (al) { SC.solid(a, y0, c.z - T, a + 0.045, y0 + H, c.z + T); SC.solid(b - 0.045, y0, c.z - T, b, y0 + H, c.z + T); } else { SC.solid(c.x - T, y0, a, c.x + T, y0 + H, a + 0.045); SC.solid(c.x - T, y0, b - 0.045, c.x + T, y0 + H, b); }
       const n = c.double ? 2 : 1, lw = (c.w - 0.09) / n - 0.004, lh = H - 0.055, look = SC.doorLooks[c.look] || LOOK0[c.look] || LOOK0.wood, off = 0; c.leaves = [];
       for (let i = 0; i < n; i++) {
-        const h = n === 2 ? (i ? -1 : 1) : c.hinge, g = new THREE.Group(); look(g, lw, lh, c, i); const leaf = new THREE.Group(); const bk = K.bake(g); bk.traverse((m) => { if (m.isMesh) SC.patch(m.material); }); leaf.add(bk);
+        const h = n === 2 ? (i ? -1 : 1) : c.hinge, g = new THREE.Group(); tx('door:' + c.look, () => look(g, lw, lh, c, i)); const leaf = new THREE.Group(); const bk = K.bake(g); bk.traverse((m) => { if (m.isMesh) SC.patch(m.material); }); leaf.add(bk);
         // h = 1: hinge at the low end of the opening. The leaf is turned around instead of mirrored when it hangs at the high end.
         const u = h > 0 ? a + 0.047 : b - 0.047, base = al ? (h > 0 ? 0 : 180) : (h > 0 ? -90 : 90), dirSign = (al ? (h > 0 ? -1 : 1) : (h > 0 ? 1 : -1)) * c.into, x = al ? u : c.x, z = al ? c.z : u;
         const f = SC.fixture({ name: c.label && c.label !== 'star' ? c.label : c.number ? 'Door ' + c.number : 'Door', isDoor: true, cut: c, x, y: y0 + 0.008, z, rot: base, obj: leaf, lw, lh, base, sgn: dirSign, k: 0, room: c.a === SC.OUT ? c.b : c.a, boxes: [[lw, lh, 0.05, lw / 2, 0, 0]], pick: null, use: () => useDoor(c), hit: (q, r, v) => { SC.sound('knock', { at: [x, y0 + 1, z], vol: clamp(v / 8, 0.1, 1) }); } });
@@ -111,7 +121,7 @@
   let C = null, world = null, active = new Set(), acc = 0, needT = 0;
   function solidBody(o) { if (o.b) return; const b = new C.Body({ mass: 0 }); b.addShape(new C.Box(new C.Vec3(o.hx, o.hy, o.hz))); b.position.set(o.x, o.y, o.z); if (o.s) b.quaternion.setFromAxisAngle(new C.Vec3(0, 1, 0), Math.atan2(o.s, o.c)); b.col = o; b.material = world.defaultMaterial; if (o.ref && o.ref.kind === 'fixture') b.fix = o.ref; o.b = b; world.addBody(b); }
   function body(rec) {
-    if (rec.b || rec.gone) return rec.b;
+    if (rec.b || rec.gone || rec.follow) return rec.b; // follow: another computer moves it
     const s = rec.size, d = rec.def, b = new C.Body({ mass: rec.fixed ? 0 : rec.mass }), g = 0.004;
     if (d.round === 'ball') b.addShape(new C.Sphere(s.h / 2)); else if (d.round === 'cyl' || (SC.roundTypes && SC.roundTypes.has(rec.type))) { const q = new C.Quaternion(); q.setFromAxisAngle(new C.Vec3(1, 0, 0), -PI / 2); b.addShape(new C.Cylinder(Math.min(s.w, s.d) / 2, Math.min(s.w, s.d) / 2, s.h - g, 10), new C.Vec3(0, 0, 0), q); }
     else shapesOf(rec).forEach(([w, h, dd, x, y, z]) => b.addShape(new C.Box(new C.Vec3(Math.max(0.004, w / 2 - g), Math.max(0.004, h / 2 - g), Math.max(0.004, dd / 2 - g))), new C.Vec3(x, y + h / 2 - s.h / 2, z)));
@@ -121,6 +131,7 @@
     rec.b = b; world.addBody(b); if (!rec.fixed) b.sleep(); return b;
   }
   const hits = []; let bouncy, springy;
+  SC.bodyOf = (r) => body(r); SC.unbody = (r) => { if (r.b) { world.removeBody(r.b); r.b = null; } active.delete(r); };
   function drop(o) { if (o.kind === 'thing') { if (o.b) { if (o.obj) keep(o); world.removeBody(o.b); o.b = null; } } else if (o.b) { world.removeBody(o.b); o.b = null; } }
   function keep(rec) { const b = rec.b, q = rec.quat; q.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w); T1.set(0, -rec.size.h / 2, 0).applyQuaternion(q); rec.x = b.position.x + T1.x; rec.y = b.position.y + T1.y; rec.z = b.position.z + T1.z; rec.obj.position.set(rec.x, rec.y, rec.z); rec.obj.quaternion.copy(q); }
   function refresh() { // which walls and things take part
@@ -184,9 +195,9 @@
   }
   let stepD = 0, bob = 0, eyeNow = 1.65, camOff = 0;
   SC.jump = () => { if (pl.seat) { SC.stand(); return; } if (pl.ground) { pl.vy = 3.4; pl.ground = false; pl.pos.y += 0.01; } };
-  SC.teleport = (x, y, z, yaw) => { SC.stand(); pl.pos.set(x, y, z); pl.vel.set(0, 0, 0); pl.vy = 0; pl.ground = true; if (yaw != null) pl.yaw = yaw; needT = 0; visDue = true; eyeNow = pl.eye; };
-  SC.sit = (x, y, z, yaw, o) => { if (!pl.seat) pl.back = pl.pos.clone(); pl.seat = Object.assign({ x, y, z, yaw }, o); pl.seatT = 0; if (yaw != null) turnTo(yaw); SC.sound('sit', { at: [x, y, z], vol: 0.4 }); };
-  SC.stand = () => { if (!pl.seat) return; const s = pl.seat; pl.seat = null; if (pl.back) { pl.pos.x = pl.back.x; pl.pos.z = pl.back.z; pl.pos.y = pl.back.y; } if (s.leave) s.leave(); };
+  SC.teleport = (x, y, z, yaw) => { if (SC.remoteUse) return; SC.stand(); pl.pos.set(x, y, z); pl.vel.set(0, 0, 0); pl.vy = 0; pl.ground = true; if (yaw != null) pl.yaw = yaw; needT = 0; visDue = true; eyeNow = pl.eye; };
+  SC.sit = (x, y, z, yaw, o) => { if (SC.remoteUse) return; if (!pl.seat) pl.back = pl.pos.clone(); pl.seat = Object.assign({ x, y, z, yaw }, o); pl.seatT = 0; if (yaw != null) turnTo(yaw); SC.sound('sit', { at: [x, y, z], vol: 0.4 }); };
+  SC.stand = () => { if (SC.remoteUse || !pl.seat) return; const s = pl.seat; pl.seat = null; if (pl.back) { pl.pos.x = pl.back.x; pl.pos.z = pl.back.z; pl.pos.y = pl.back.y; } if (s.leave) s.leave(); };
   function turnTo(yaw) { const a = pl.yaw, d = Math.atan2(Math.sin(yaw - a), Math.cos(yaw - a)); SC.animate(0.35, (k) => { pl.yaw = a + d * k; }); }
   SC.look = (dx, dy, s) => { pl.yaw -= dx * s; pl.pitch = clamp(pl.pitch - dy * s, -1.5, 1.5); };
 
@@ -212,12 +223,12 @@
 
   /* ---------- hands ---------- */
   let held = null, relYaw = 0, charge = 0, charging = false; const vA = V(), vB = V(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(); let aim = null, aimT = 0;
-  Object.defineProperties(SC, { held: { get: () => held }, aim: { get: () => aim }, charge: { get: () => (charging ? charge : 0) }, world: { get: () => world }, CANNON: { get: () => C } });
-  SC.canGrab = (r) => !!r && r.kind === 'thing' && !r.fixed && r.mass < 60 && !r.def.noGrab;
-  SC.grab = function (r) { if (held || !SC.canGrab(r) || pl.seat && r.mass > 8) return false; if (r.def.onGrab && r.def.onGrab(r) === false) return false; promote(r); body(r); active.add(r); held = r; r.b.allowSleep = false; r.b.wakeUp(); const e = new THREE.Euler().setFromQuaternion(r.quat, 'YXZ'); relYaw = e.y - pl.yaw; SC.wakeNear(r); SC.sound('pick', { vol: 0.3 }); SC.emit('grab', r); needT = 0; return true; };
-  SC.wakeNear = (r) => SC.near(r.x, r.z, Math.max(r.size.w, r.size.d) / 2 + 0.1, (o) => { const q = o.ref; if (q && q.kind === 'thing' && q !== r && !q.fixed && q.y > r.y - 0.05 && q.y < r.y + r.size.h + 0.15) { body(q); active.add(q); q.b.wakeUp(); } });
+  Object.defineProperties(SC, { held: { get: () => (SC.remoteUse ? null : held) }, aim: { get: () => aim }, charge: { get: () => (charging ? charge : 0) }, world: { get: () => world }, CANNON: { get: () => C } });
+  SC.canGrab = (r) => !!r && r.kind === 'thing' && !r.fixed && r.mass < 60 && !r.def.noGrab && !r.noGrab && !r.heldBy;
+  SC.grab = function (r) { if (SC.remoteUse || held || !SC.canGrab(r) || pl.seat && r.mass > 8) return false; if (r.def.onGrab && r.def.onGrab(r) === false) return false; r.follow = false; promote(r); body(r); active.add(r); held = r; r.b.allowSleep = false; r.b.wakeUp(); const e = new THREE.Euler().setFromQuaternion(r.quat, 'YXZ'); relYaw = e.y - pl.yaw; SC.wakeNear(r); SC.sound('pick', { vol: 0.3 }); SC.emit('grab', r); needT = 0; return true; };
+  SC.wakeNear = (r) => SC.near(r.x, r.z, Math.max(r.size.w, r.size.d) / 2 + 0.1, (o) => { const q = o.ref; if (q && q.kind === 'thing' && q !== r && !q.fixed && q.y > r.y - 0.05 && q.y < r.y + r.size.h + 0.15) { if (body(q)) { active.add(q); q.b.wakeUp(); } } });
   function letGo() { const r = held; if (!r) return null; held = null; charging = false; if (r.b) { r.b.allowSleep = true; r.b.wakeUp(); } SC.emit('release', r); return r; }
-  SC.drop = () => { const r = letGo(); if (r && r.b) { r.b.velocity.scale(0.15, r.b.velocity); r.b.angularVelocity.set(0, 0, 0); } return r; };
+  SC.drop = () => { if (SC.remoteUse) return null; const r = letGo(); if (r && r.b) { r.b.velocity.scale(0.15, r.b.velocity); r.b.angularVelocity.set(0, 0, 0); } return r; };
   SC.throwHeld = function (p) { const r = letGo(); if (!r || !r.b) return; const v = (3 + 13 * p) / Math.sqrt(1 + r.mass / 6), b = r.b; vA.set(0, 0, -1).applyQuaternion(SC.camera.quaternion); b.velocity.set(vA.x * v + pl.vel.x * 0.7, vA.y * v + 0.9 + 0.7 * p, vA.z * v + pl.vel.z * 0.7); const s = (r.def.round === 'ball' ? -3 : 2 + 5 * p) / Math.sqrt(1 + r.mass / 3); b.angularVelocity.set(vA.z * s, 0, -vA.x * s); r.thrown = { x: r.x, y: r.y, z: r.z, t: SC.time }; SC.sound('throw', { vol: 0.25 + 0.4 * p }); SC.emit('throw', r, p); };
   function carry() { const r = held, b = r.b, s = r.size; if (!b) return; vA.set(0, 0, -1).applyQuaternion(SC.camera.quaternion); const dist = 0.42 + Math.max(s.w, s.d) * 0.62 + s.h * 0.12 - charge * 0.12; vB.copy(SC.camera.position).addScaledVector(vA, dist); vB.y -= 0.17 + Math.min(0.5, s.h * 0.4); vB.y = Math.max(vB.y, pl.pos.y + s.h / 2 + 0.03); vB.x -= b.position.x; vB.y -= b.position.y; vB.z -= b.position.z; if (vB.length() > 2.4) { SC.drop(); return; } vB.multiplyScalar(14); const L = vB.length(); if (L > 10) vB.multiplyScalar(10 / L); b.velocity.set(vB.x + pl.vel.x, vB.y, vB.z + pl.vel.z); qA.setFromAxisAngle(Y, pl.yaw + relYaw + (r.spin || 0)); qB.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w).invert(); qA.multiply(qB); if (qA.w < 0) qA.set(-qA.x, -qA.y, -qA.z, -qA.w); const a = 2 * Math.acos(clamp(qA.w, -1, 1)), k = Math.sqrt(1 - qA.w * qA.w); if (k > 1e-3) b.angularVelocity.set(qA.x / k * a * 10, qA.y / k * a * 10, qA.z / k * a * 10); else b.angularVelocity.set(0, 0, 0); }
   SC.press = () => { if (held) { charging = true; charge = 0; return; } const a = SC.pick(); if (a && SC.canGrab(a.ref)) SC.grab(a.ref); else if (a && a.ref) SC.use(); };
@@ -225,16 +236,18 @@
   // E: use what is held if it can be used, otherwise what is in front
   SC.use = function () {
     const a = SC.pick(), r = a && a.ref;
-    if (r && r.kind === 'fixture' && r.use) { r.use(r, a); SC.emit('use', r, a); return; }
+    const run = (o, u) => { if (SC.netUse) SC.netUse(o, a, u); else u(); SC.emit('use', o, a); }; // net.js shares some of these
+    if (r && r.heldBy) return;
+    if (r && r.kind === 'fixture' && r.use) { run(r, () => r.use(r, a)); return; }
     if (held) { if (held.def.useHeld) { held.def.useHeld(held, a); SC.emit('use', held, a); } else SC.drop(); return; }
-    if (!r) return; if (r.kind === 'thing') { if (r.def.use) { r.def.use(r, a); SC.emit('use', r, a); } else if (SC.canGrab(r)) SC.grab(r); }
+    if (!r) return; if (r.kind === 'thing') { if (r.def.use) run(r, () => r.def.use(r, a)); else if (SC.canGrab(r)) SC.grab(r); }
   };
-  SC.tipFor = function (a) { const r = a && a.ref; if (held) { const u = held.def.useHeld ? (held.def.heldTip || 'E: use') + ', ' : ''; return { name: held.name, tip: u + 'hold the button to throw, Q: put down', held: true }; } if (!r) return null; const f = (t) => (typeof t === 'function' ? t(r, a) : t); if (r.kind === 'fixture') { const t = f(r.tip); return r.use || t ? { name: f(r.name), tip: t || 'E: use' } : null; } const g = SC.canGrab(r), t = f(r.def.tip); if (!g && !r.def.use) return null; return { name: r.name, tip: [r.def.use ? t || 'E: use' : null, g ? 'click: pick up' : null].filter(Boolean).join(', ') }; };
+  SC.tipFor = function (a) { const r = a && a.ref; if (!held && r && r.heldBy) return { name: r.name, tip: 'Somebody is holding this' }; if (held) { const u = held.def.useHeld ? (held.def.heldTip || 'E: use') + ', ' : ''; return { name: held.name, tip: u + 'hold the button to throw, Q: put down', held: true }; } if (!r) return null; const f = (t) => (typeof t === 'function' ? t(r, a) : t); if (r.kind === 'fixture') { const t = f(r.tip); return r.use || t ? { name: f(r.name), tip: t || 'E: use' } : null; } const g = SC.canGrab(r), t = f(r.def.tip); if (!g && !r.def.use) return null; return { name: r.name, tip: [r.def.use ? t || 'E: use' : null, g ? 'click: pick up' : null].filter(Boolean).join(', ') }; };
 
   /* ---------- filling the rooms ---------- */
   const fills = {}; // room id -> [fn]
   // SC.fill('G-284', (R) => {...}) or a function (room) => boolean, or a list of ids. Coordinates in R are metres from the north-west corner.
-  SC.fill = (sel, fn, prio) => { (fills.list = fills.list || []).push({ sel, fn, prio: prio || 0 }); };
+  SC.fill = (sel, fn, prio) => { const m = /\/([\w-]+)\.js/.exec((document.currentScript || {}).src || ''); (fills.list = fills.list || []).push({ sel, fn, prio: prio || 0, mod: 'mod:' + (m ? m[1] : 'other') }); };
   function helper(r) {
     return { r, w: r.x1 - r.x0, d: r.z1 - r.z0, h: r.h, x0: r.x0, z0: r.z0, y0: r.y, rng: SC.rng(SC.hash(r.id)),
       put: (t, x, y, z, rot, o) => SC.put(t, r.x0 + x, r.y + y, r.z0 + z, rot, o, r),
@@ -242,11 +255,11 @@
       // still scenery: build(g) draws into a group whose origin is the room corner. boxes = colliders [x0,y0,z0,x1,y1,z1] in room coordinates
       scene: (build, boxes) => { const g = new THREE.Group(); build(g, K); const b = K.bake(g); b.traverse((m) => { if (m.isMesh) { SC.patch(m.material); m.castShadow = false; } }); b.position.set(r.x0, r.y, r.z0); b.updateMatrixWorld(true); (r.arch || r.group).add(b); (boxes || []).forEach((q) => SC.solid(r.x0 + q[0], r.y + q[1], r.z0 + q[2], r.x0 + q[3], r.y + q[4], r.z0 + q[5])); return b; },
       // moving or glowing scenery that must not be merged
-      add: (obj, x, y, z, rot) => { obj.position.set(r.x0 + (x || 0), r.y + (y || 0), r.z0 + (z || 0)); if (rot) obj.rotation.y = rot * DEG; obj.traverse((m) => { if (m.isMesh) SC.patch(m.material); }); r.props.add(obj); return obj; },
+      add: (obj, x, y, z, rot) => { RE.sfFill(obj); obj.position.set(r.x0 + (x || 0), r.y + (y || 0), r.z0 + (z || 0)); if (rot) obj.rotation.y = rot * DEG; obj.traverse((m) => { if (m.isMesh) SC.patch(m.material); }); r.props.add(obj); return obj; },
       solid: (a, b, c, d, e, f, o) => SC.solid(r.x0 + a, r.y + b, r.z0 + c, r.x0 + d, r.y + e, r.z0 + f, o), platform: (a, c, d, f, y) => { SC.addFloor(r.x0 + a, r.z0 + c, r.x0 + d, r.z0 + f, r.y + y); SC.solid(r.x0 + a, r.y, r.z0 + c, r.x0 + d, r.y + y, r.z0 + f, { walk: true }); },
       doors: P.cuts.filter((c) => c.door && (c.a === r || c.b === r)), cuts: r.links };
   }
-  function fillRoom(r) { if (r.filled) return; r.filled = true; if (SC.bare && SC.bare(r)) return; const R = helper(r); (fills.list || []).filter((f) => (typeof f.sel === 'function' ? f.sel(r) : Array.isArray(f.sel) ? f.sel.indexOf(r.id) >= 0 : f.sel === r.id)).sort((a, b) => a.prio - b.prio).forEach((f) => { try { f.fn(R, r); } catch (e) { console.error('fill ' + r.id, e); } }); }
+  function fillRoom(r) { if (r.filled) return; r.filled = true; if (SC.bare && SC.bare(r)) return; const R = helper(r); (fills.list || []).filter((f) => (typeof f.sel === 'function' ? f.sel(r) : Array.isArray(f.sel) ? f.sel.indexOf(r.id) >= 0 : f.sel === r.id)).sort((a, b) => a.prio - b.prio).forEach((f) => { const was = filling; filling = r; try { if (SC.tx) RE.tx(f.mod, () => f.fn(R, r)); else f.fn(R, r); } catch (e) { console.error('fill ' + r.id, e); } finally { filling = was; } }); }
   function reveal(r) { if (r.live) return; fillRoom(r); r.live = true; const l = r.pending || []; r.pending = null; instance(r, l); }
   SC.reveal = reveal; SC.fillRoom = fillRoom;
 

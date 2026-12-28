@@ -87,11 +87,14 @@
   function scatter(rec, m, n, spread) {
     for (let i = 0; i < n; i++) {
       const a = i / n * PI * 2 + rnd(), r = spread * (0.4 + rnd() * 0.6), s = SC.spawn('shard', rec.x + Math.cos(a) * r, rec.y + 0.02 + rnd() * 0.06, rec.z + Math.sin(a) * r, { rot: rnd() * 360, name: m === 'soil' ? 'Soil' : 'Piece', props: { k: i % 3, m } }, [Math.cos(a) * (0.5 + rnd()), 0.8 + rnd() * 1.4, Math.sin(a) * (0.5 + rnd())]);
-      if (!s) continue; shards.push(s); SC.after(20, () => { const j = shards.indexOf(s); if (j >= 0) shards.splice(j, 1); if (SC.held !== s) SC.remove(s); });
+      if (!s) continue; if (SC.net && SC.net.state !== 'off') s.noGrab = true; shards.push(s); // in a room every computer has its own pieces: nothing to pick up SC.after(20, () => { const j = shards.indexOf(s); if (j >= 0) shards.splice(j, 1); if (SC.held !== s) SC.remove(s); });
     }
     while (shards.length > 40) { const i = shards.findIndex((s) => s !== SC.held); SC.remove(shards.splice(i, 1)[0]); }
   }
-  const breaks = (m, n, snd1) => (rec, v) => { if (v < 5 || rec === SC.held || rec.gone) return; SC.sound(snd1, { at: [rec.x, rec.y, rec.z], vol: 1 }); SC.remove(rec); scatter(rec, m, n, rec.size.w * 0.45); };
+  // somebody else's mug or plate broke (js/mod/net.js)
+  SC.breakAt = (x, y, z, m, n, spread) => { SC.sound('glass', { at: [x, y, z], vol: 0.9 }); scatter({ x, y, z }, m, n, spread); };
+  const broke = (rec, m, n, spread) => { if (SC.net && SC.net.broke) SC.net.broke(rec.x, rec.y, rec.z, m, n, spread); scatter(rec, m, n, spread); };
+  const breaks = (m, n, snd1) => (rec, v) => { if (v < 5 || rec === SC.held || rec.gone) return; SC.sound(snd1, { at: [rec.x, rec.y, rec.z], vol: 1 }); SC.remove(rec); broke(rec, m, n, Math.min(0.3, rec.size.w * 0.45)); };
 
   /* ---------- books and paper ---------- */
   const COVER = ['#8c2f2b', '#2c4a6e', '#3b6b4a', '#c9a13b', '#5a4a70', '#d8d2c2'], TBOOK = ['#2f6fb0', '#c8542f', '#3f9158', '#e0b13a'], NOTEB = ['#3a6ea5', '#c9484e', '#4c9a6a'];
@@ -277,10 +280,10 @@
   const leafs = (g, p, y0, m) => { const v = [], n = [11, 12, 9][(p.c | 0) % 3], r = SC.rng(31 + (p.c | 0)); for (let i = 0; i < n; i++) { const a = i * 2.4, C = Math.cos(a), S = Math.sin(a), H = 0.335 * ((p.c | 0) === 1 ? 0.5 + r() * 0.3 : 0.55 + r() * 0.45), R = (p.c | 0) === 1 ? 0.09 + r() * 0.05 : 0.02 + r() * 0.07, w = (p.c | 0) === 1 ? 0.022 : 0.018, P = (q, k, u) => [C * q - S * k, y0 + u, S * q + C * k]; const A = [P(0.012, -0.006, 0), P(0.012, 0.006, 0)], B = [P(R * 0.4, -w, H * 0.6), P(R * 0.4, w, H * 0.6)], T2 = P(R, 0, (p.c | 0) === 1 ? H * 0.8 : H); v.push([A[0], A[1], B[1]], [A[0], B[1], B[0]], [B[0], B[1], T2]); } tris(g, v, m); };
   const LEAF = ['#3f7a3a', '#5a9a45', '#4b8450'];
   T('plant_pot', 'Pot plant', [0.3, 0.5, 0.3], ['#b0603a', '#e4e0d6', '#4f6f7a'], { mass: 2.2, props: { c: 0, e: 0 }, shapes: (it, w, h, d) => [[w * 0.56, h * 0.33, d * 0.56, 0, 0, 0]].concat(it.props.e ? [] : [[w * 0.4, h * 0.6, d * 0.4, 0, h * 0.33, 0]]), hit(rec, v) {
-    if (v < 3.2 || rec === SC.held || rec.gone || rec.it.props.e) { if (v > 6 && rec !== SC.held && !rec.gone) { SC.sound('glass', at(rec)); SC.remove(rec); scatter(rec, 'clay', 6, 0.1); } return; }
+    if (v < 3.2 || rec === SC.held || rec.gone || rec.it.props.e) { if (v > 6 && rec !== SC.held && !rec.gone) { SC.sound('glass', at(rec)); SC.remove(rec); broke(rec, 'clay', 6, 0.1); } return; }
     SC.sound('crunch', { at: [rec.x, rec.y, rec.z], vol: 0.6 }); const b = rec.b, V = b ? b.velocity : { x: 0, y: 0, z: 0 }, q = rec.quat ? rec.quat.clone() : null; const c = rec.it.props.c, s = rec.size.w / 0.3, up1 = V1.set(0, 0.2 * s, 0); if (q) up1.applyQuaternion(q); const px = rec.x + up1.x * 1.6, py = rec.y + Math.max(0.05, up1.y * 1.4), pz = rec.z + up1.z * 1.6;
     const x = rec.x, y = rec.y, z = rec.z, vel = [V.x * 0.4, 0.4, V.z * 0.4], r = SC.remove(rec) || SC.spawn('plant_pot', x, y, z, { props: { c, e: 1 }, name: 'Empty pot', colors: rec.it.colors, size: [rec.size.w, rec.size.h * 0.36, rec.size.d] }, vel); if (r && q && r.b) r.b.quaternion.set(q.x, q.y, q.z, q.w);
-    SC.spawn('plant_loose', px, py, pz, { props: { c }, rot: rnd() * 360 }, [V.x * 0.5, 0.8, V.z * 0.5]); scatter({ x: px, y: py, z: pz }, 'soil', 6, 0.1);
+    SC.spawn('plant_loose', px, py, pz, { props: { c }, rot: rnd() * 360 }, [V.x * 0.5, 0.8, V.z * 0.5]); broke({ x: px, y: py, z: pz }, 'soil', 6, 0.1);
   } }, (g, c, p) => {
     const m = M(c, { rough: 0.75 }), k = p.e ? 0.5 / 0.18 : 1; const s = new THREE.Group(); g.add(s); s.scale.y = k; lathe(s, [[0, 0], [0.055, 0], [0.073, 0.12], [0.083, 0.122], [0.085, 0.158], [0.074, 0.158], [0.07, 0.1], p.e ? [0.05, 0.012] : [0.07, 0.14], [0, p.e ? 0.012 : 0.14]], m, 14); if (p.e) return;
     K.cyl(g, 0.073, 0.004, 0, 0.144, 0, M('#3c2a1e', { rough: 1 }), { seg: 12 }); leafs(g, p, 0.145, M(LEAF[(p.c | 0) % 3], { rough: 0.6, side: DS })); if ((p.c | 0) % 3 === 2) for (let i = 0; i < 4; i++) { const a = i * 1.7; ball(g, 0.02, Math.cos(a) * 0.055, 0.36 + i * 0.03, Math.sin(a) * 0.055, M('#d6486a', { rough: 0.7 }), [1, 0.7, 1], 7, 5); }

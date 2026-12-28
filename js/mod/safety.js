@@ -72,20 +72,23 @@
   }
   function atlas() {
     if (AT) return AT; const t = K.canvasTex('safety:atlas', S, S, drawAtlas); t.anisotropy = 8;
-    GL = K.mat('#ffffff', { map: t, rough: 0.5, emissive: '#ffffff', glow: 0.8 }); GL.emissiveMap = t; return (AT = K.mat('#ffffff', { map: t, rough: 0.45 }));
+    GL = K.mat('#ffffff', { map: t, rough: 0.5, emissive: '#ffffff', glow: 0.8 }); GL.emissiveMap = t; return (AT = window.RE.sfShare(K.mat('#ffffff', { map: t, rough: 0.45 })));
   }
   // C('red') = placeholder material for a plain colour; art() = printed panel facing +z; fuse() turns a group of these into one mesh
-  const cm = {}, C = (n) => { if (!cm[n]) { cm[n] = new THREE.MeshBasicMaterial(); const i = NAMES.indexOf(n); cm[n].userData.uv = [(i * 32 + 16) / S, 1 - 16 / S]; } return cm[n]; };
+  const SF = { red: 'powder', redl: 'gloss', dred: 'powder', black: 'plastic', grey: 'plastic', lgrey: 'powder', white: 'plastic', blue: 'plastic', green: 'plastic', yellow: 'plastic', pipe: 'powder', steel: 'brushed', brass: 'brushed', rubber: 'rubber' }; // surface pattern of each plain colour
+  const cm = {}, C = (n) => { if (!cm[n]) { cm[n] = new THREE.MeshBasicMaterial(); cm[n].userData.sfName = SF[n]; const i = NAMES.indexOf(n); cm[n].userData.uv = [(i * 32 + 16) / S, 1 - 16 / S]; } return cm[n]; };
   const plane = () => K.geo('safety:plane', () => new THREE.PlaneGeometry(1, 1)), paper = new THREE.MeshBasicMaterial();
   function art(g, name, w, h, x, y, z, rot) { const m = new THREE.Mesh(plane(), paper); m.position.set(x, y, z); m.scale.set(w, h, 1); if (rot) m.rotation.set(rot[0], rot[1], rot[2]); m.userData.art = ART[name]; g.add(m); return m; }
   function fuse(g, glow) {
-    atlas(); g.updateMatrixWorld(true); const p = [], n = [], u = [], ix = [], v = V(), nm = new THREE.Matrix3(), inv = g.matrixWorld.clone().invert(), M = new THREE.Matrix4();
+    atlas(); g.updateMatrixWorld(true); const p = [], n = [], u = [], sf = [], ix = [], v = V(), nm = new THREE.Matrix3(), inv = g.matrixWorld.clone().invert(), M = new THREE.Matrix4();
     g.traverse((o) => {
       if (!o.isMesh) return; const e = o.geometry, a = e.attributes, b = p.length / 3, q = o.userData.art, c = o.material.userData.uv || [0, 0]; M.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(M);
       for (let i = 0; i < a.position.count; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(M); p.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); n.push(v.x, v.y, v.z); if (q) u.push((q[0] + 1 + a.uv.getX(i) * (q[2] - 2)) / S, 1 - (q[1] + 1 + (1 - a.uv.getY(i)) * (q[3] - 2)) / S); else u.push(c[0], c[1]); }
+      if (AT.userData.surf != null) { const t = new THREE.Mesh(e, o.material); t.position.copy(o.position); t.quaternion.copy(o.quaternion); t.scale.copy(o.scale); window.RE.sfPart(t, q ? null : o.material.userData.sfName); const w = t.geometry.attributes.sfU.array; for (let i = 0; i < w.length; i++) sf.push(w[i]); }
       const k = e.index ? e.index.count : a.position.count; for (let i = 0; i < k; i++) ix.push(b + (e.index ? e.index.getX(i) : i));
     });
     const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); e.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); e.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); e.setIndex(ix);
+    if (sf.length) e.setAttribute('sfU', new THREE.Float32BufferAttribute(sf, 3));
     return new THREE.Mesh(e, glow ? GL : AT);
   }
   const cache = new Map(), model = (key, make) => { let m = cache.get(key); if (!m) { const g = new THREE.Group(); make(g); m = fuse(g); cache.set(key, m); } return new THREE.Mesh(m.geometry, AT); }; // same shape, own mesh

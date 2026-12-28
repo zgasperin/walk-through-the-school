@@ -58,7 +58,7 @@
       for (let i = 0; i < 26; i++) { const y = r() * HH, h = 6 + r() * 26; g.fillStyle = r() < 0.5 ? 'rgba(60,30,10,.045)' : 'rgba(255,255,255,.12)'; g.fillRect(0, y, W, h); }
       for (let i = 0; i < 150; i++) { const x = r() * W, y = r() * HH; g.fillStyle = 'rgba(50,25,8,' + (0.05 + r() * 0.11).toFixed(3) + ')'; g.fillRect(x, y, 30 + r() * 150, 1); }
     }, true);
-    const make = (o) => SC.patch(new THREE.MeshStandardMaterial(o)), body = make({ vertexColors: true, map: wood, roughness: 0.5 }), leaf = make({ vertexColors: true, map: wood, roughness: 0.48 });
+    const make = (o) => SC.patch(new THREE.MeshStandardMaterial(o)), board = (rough) => make({ vertexColors: true, map: wood, roughness: rough, userData: SC.tx && window.RE.surf ? { surf: -1 } : {} }), body = board(0.5), leaf = board(0.48);
     const plate = make({ map: K.canvasTex('lk:plates', 1024, 1024, atlas), roughness: 0.4 }), base = plate.onBeforeCompile;
     plate.onBeforeCompile = (s) => { base(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCell;').replace('#include <uv_vertex>', `#include <uv_vertex>
       { float cx = mod(aCell + 0.5, ${AC}.0) - 0.5, cy = floor((aCell + 0.5) / ${AC}.0); vUv = vec2((cx + 0.03 + uv.x * 0.94) / ${AC}.0, 1.0 - (cy + 0.95 - uv.y * 0.9) / ${AR}.0); }`); };
@@ -71,7 +71,9 @@
   /* ---------- one mesh out of coloured boxes ---------- */
   const lin = {}, col = (h) => lin[h] || (lin[h] = new THREE.Color(h).convertSRGBToLinear().toArray());
   const FACES = [[[1, 0, 0], [1, 2]], [[-1, 0, 0], [1, 2]], [[0, 1, 0], [0, 2]], [[0, -1, 0], [0, 2]], [[0, 0, 1], [0, 1]], [[0, 0, -1], [0, 1]]];
-  function Geo() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; this.at(0, 0, 0, 0); }
+  // sfU: u, v in metres of the surface pattern and its layer: boards are wood, the dark metal parts are painted steel
+  const sfOf = (h) => { const S = window.RE.surf; if (!S) return [-1, 1]; const c = col(h), l = S.index[c[0] + c[1] + c[2] < 0.12 ? 'powder' : 'ply']; return [l, S.tile[l]]; };
+  function Geo() { this.p = []; this.n = []; this.u = []; this.s = []; this.c = []; this.i = []; this.at(0, 0, 0, 0); }
   Geo.prototype.at = function (x, y, z, rot) { const a = rot * DEG; this.t = [x, y, z, Math.cos(a), Math.sin(a)]; return this; };
   // colours: one hex or six [east, west, top, bottom, front, back]; null leaves the face out. grain h | v
   Geo.prototype.box = function (x0, y0, z0, x1, y1, z1, cs, grain) {
@@ -82,6 +84,7 @@
         const v = [0, 0, 0]; v[k] = sgn > 0 ? hi[k] : lo[k]; v[a] = i ? hi[a] : lo[a]; v[b] = j ? hi[b] : lo[b];
         this.p.push(tx + v[0] * c + v[2] * s, ty + v[1], tz - v[0] * s + v[2] * c); this.n.push(n[0] * c + n[2] * s, n[1], -n[0] * s + n[2] * c); this.c.push(q[0], q[1], q[2]);
         const up = v[1], al = k === 0 ? v[2] : v[0]; if (k === 1) this.u.push(v[0] / 0.9, v[2] / 0.9); else if (grain === 'v') this.u.push(up / 0.9, al / 0.9); else this.u.push(al / 0.9, up / 0.9);
+        const [layer, T] = sfOf(h), n2 = this.u.length; this.s.push(this.u[n2 - 2] * 0.9 / T, this.u[n2 - 1] * 0.9 / T, layer);
       });
       const flip = (k === 1) === (sgn > 0); // keep the winding outwards
       if (flip) this.i.push(o, o + 2, o + 1, o, o + 3, o + 2); else this.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
@@ -89,12 +92,12 @@
     return this;
   };
   Geo.prototype.disc = function (x, y, z0, z1, r, h) { // short round knob along z
-    const q = col(h), S = 8, o = this.p.length / 3, add = (a, b, c, n) => { this.p.push(a, b, c); this.n.push(n[0], n[1], n[2]); this.c.push(q[0], q[1], q[2]); this.u.push(0, 0); };
+    const q = col(h), S = 8, o = this.p.length / 3, add = (a, b, c, n) => { this.p.push(a, b, c); this.n.push(n[0], n[1], n[2]); this.c.push(q[0], q[1], q[2]); this.u.push(0, 0); this.s.push(0, 0, -1); };
     for (let i = 0; i <= S; i++) { const a = i / S * 2 * PI, c = Math.cos(a), s = Math.sin(a); add(x + c * r, y + s * r, z0, [c, s, 0]); add(x + c * r, y + s * r, z1, [c, s, 0]); add(x + c * r, y + s * r, z1, [0, 0, 1]); }
     const m = this.p.length / 3; add(x, y, z1, [0, 0, 1]);
     for (let i = 0; i < S; i++) { const a = o + i * 3, b = a + 3; this.i.push(a, b, b + 1, a, b + 1, a + 1, a + 2, b + 2, m); }
   };
-  Geo.prototype.build = function () { const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.Float32BufferAttribute(a, n); g.setAttribute('position', F(this.p, 3)); g.setAttribute('normal', F(this.n, 3)); g.setAttribute('uv', F(this.u, 2)); g.setAttribute('color', F(this.c, 3)); g.setIndex(this.i); return g; };
+  Geo.prototype.build = function () { const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.Float32BufferAttribute(a, n); g.setAttribute('position', F(this.p, 3)); g.setAttribute('normal', F(this.n, 3)); g.setAttribute('uv', F(this.u, 2)); g.setAttribute('color', F(this.c, 3)); g.setAttribute('sfU', F(this.s, 3)); g.setIndex(this.i); return g; };
 
   // Door leaf: hinge edge at x = 0, front at z = 0. low = lower door (the beech and yellow doors have the lock near the middle board).
   const leafGeo = {};

@@ -56,8 +56,24 @@
     if (M) return M;
     const map = K.canvasTex('doors:sheet', N, N, paint); map.anisotropy = 8;
     const rm = K.canvasTex('doors:rough', 256, 256, (g) => { const c = (r, m) => `rgb(0,${Math.round(r * 255)},${Math.round(m * 255)})`; g.fillStyle = c(0.55, 0); g.fillRect(0, 0, 256, 256); Object.keys(FLAT).forEach((k) => { g.fillStyle = c(FLAT[k][1], FLAT[k][2]); g.fillRect(T[k][0] / 4, T[k][1] / 4, 8, 8); }); }); rm.encoding = THREE.LinearEncoding;
-    const mk = (o) => SC.patch(new THREE.MeshStandardMaterial(Object.assign({ map, roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1, alphaTest: 0.45 }, o)));
+    const mk = (o) => { const m = new THREE.MeshStandardMaterial(Object.assign({ map, roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1, alphaTest: 0.45 }, o)); if (textured()) m.userData.surf = RE.surf.index.powder; return SC.patch(m); }; // the layer of each part is in its sfU
     return (M = { leaf: mk({}), wall: mk({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), glow: mk({ emissive: new THREE.Color(1, 1, 1), emissiveMap: map, emissiveIntensity: 0.55 }) });
+  }
+
+  /* ---------- surface patterns: one material for everything, the pattern of a part follows its tile (none: signs, glass) ---------- */
+  const RE = window.RE, textured = () => SC.tx !== false && !!RE.surf;
+  const PAT = { wood: 'ply', oak: 'ply', barn: 'ply', stile: 'ply', bstile: 'ply', plank: 'ply', bark: 'ply', cream: 'laminate', panel: 'laminate', beige: 'laminate', white: 'laminate', kick: 'plastic', shell: 'paint', black: 'powder', green: 'powder', dark: 'powder', iron: 'powder', closer: 'powder', metal: 'brushed', alu: 'brushed', qBlue: 'paint', qOrange: 'paint', qGreen: 'paint', qRed: 'paint' };
+  const sfGeos = new Map();
+  function sfGeo(q, a, b, c) { // the unit shape with sfU for its real size; grain along the longer side of a face
+    const name = q.userData.tile, l = PAT[name] ? RE.surf.index[PAT[name]] : -1, key = [q.uuid, a, b, c].join(); let g = sfGeos.get(key); if (g) return g;
+    g = q.clone(); const p = g.attributes.position, n = g.attributes.normal, s = [a, b, c], out = new Float32Array(p.count * 3), t = l < 0 ? 1 : RE.surf.tile[l];
+    for (let i = 0; i < p.count; i++) {
+      const v = [p.getX(i) * a, p.getY(i) * b, p.getZ(i) * c], m = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))];
+      let j = m[1] >= m[0] && m[1] >= m[2] ? 0 : 1, k = m[2] >= m[0] && m[2] >= m[1] ? 0 : 2; if (j === k) k = 2; if (j === 0 && k === 0) k = 1;
+      if (s[k] > s[j]) { const x = j; j = k; k = x; }
+      out[i * 3] = v[j] / t; out[i * 3 + 1] = v[k] / t; out[i * 3 + 2] = l;
+    }
+    g.setAttribute('sfU', new THREE.BufferAttribute(out, 3)); sfGeos.set(key, g); return g;
   }
 
   /* ---------- drawing with the sheet ---------- */
@@ -65,9 +81,9 @@
   function geo(kind, tile, make) { // a unit shape whose texture coordinates point at one tile
     const t = Array.isArray(tile) ? tile : T[tile], key = kind + '|' + t.join(); let q = geos.get(key); if (q) return q;
     q = make().clone(); const u = q.attributes.uv, e = 1.2; for (let i = 0; i < u.count; i++) { const a = t[4] ? 0.5 : u.getX(i), b = t[4] ? 0.5 : 1 - u.getY(i); u.setXY(i, (t[0] + e + a * (t[2] - 2 * e)) / N, 1 - (t[1] + e + b * (t[3] - 2 * e)) / N); }
-    geos.set(key, q); return q;
+    q.userData = { tile: Array.isArray(tile) ? null : tile }; geos.set(key, q); return q;
   }
-  const mesh = (g, q, m, x, y, z, a, b, c, rot) => { const o = new THREE.Mesh(q, m || mats().leaf); o.position.set(x, y, z); o.scale.set(a, b, c); if (rot) o.rotation.set(rot[0], rot[1], rot[2]); g.add(o); return o; };
+  const mesh = (g, q, m, x, y, z, a, b, c, rot) => { m = m || mats().leaf; const o = new THREE.Mesh(textured() && m.userData.surf != null ? sfGeo(q, a, b, c) : q, m); o.position.set(x, y, z); o.scale.set(a, b, c); if (rot) o.rotation.set(rot[0], rot[1], rot[2]); g.add(o); return o; };
   const unit = { box: new THREE.BoxGeometry(1, 1, 1), plane: new THREE.PlaneGeometry(1, 1) };
   const B = (g, w, h, d, x, y, z, t, m, rot) => mesh(g, geo('box', t, () => unit.box), m, x, y + h / 2, z, w, h, d, rot);
   let turned = null; const HB = (g, w, h, d, x, y, z, t) => mesh(g, geo('boxh', t, () => { if (!turned) { turned = unit.box.clone(); const u = turned.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getY(i), u.getX(i)); } return turned; }), null, x, y + h / 2, z, w, h, d); // grain runs sideways
@@ -229,15 +245,15 @@
     SC.plan.cuts.forEach((c) => { if (!c.leaves) return; const r = c.a === SC.OUT ? c.b : c.b === SC.OUT ? c.a : way(c) > 0 ? c.b : c.a; c.leaves.forEach((f) => f.obj.traverse((m) => { if (!m.isMesh) return; const k = r.id + m.material.uuid; if (!by.has(k)) by.set(k, { mat: m.material, list: [], rooms: new Set() }); const b = by.get(k); b.list.push([c, f, m]); b.rooms.add(c.a).add(c.b); })); });
     by.forEach((b) => {
       let nv = 0, ni = 0; b.list.forEach(([, , m]) => { nv += m.geometry.attributes.position.count; ni += m.geometry.index.count; });
-      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new (nv > 65535 ? Uint32Array : Uint16Array)(ni), g = new THREE.BufferGeometry(); let vo = 0, io = 0;
+      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), sf = b.mat.userData.surf != null ? new Float32Array(nv * 3) : null, idx = new (nv > 65535 ? Uint32Array : Uint16Array)(ni), g = new THREE.BufferGeometry(); let vo = 0, io = 0;
       const ia = new THREE.BufferAttribute(idx, 1);
       b.list.forEach(([c, f, m]) => {
         at.compose(f.obj.position, q.setFromAxisAngle(Y, f.base * PI / 180), one); nm.getNormalMatrix(at); const G = m.geometry, p = G.attributes.position, n = G.attributes.normal, own = new idx.constructor(G.index.count), i0 = io;
-        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(at).toArray(pos, (vo + i) * 3); v.fromBufferAttribute(n, i).applyMatrix3(nm).toArray(nor, (vo + i) * 3); } uv.set(G.attributes.uv.array, vo * 2);
+        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(at).toArray(pos, (vo + i) * 3); v.fromBufferAttribute(n, i).applyMatrix3(nm).toArray(nor, (vo + i) * 3); } uv.set(G.attributes.uv.array, vo * 2); if (sf) sf.set(G.attributes.sfU.array.subarray(0, p.count * 3), vo * 3);
         for (let i = 0; i < own.length; i++) own[i] = vo + G.index.getX(i); vo += p.count; io += own.length;
         (f.inBatch = f.inBatch || []).push((shut) => { if (shut) idx.set(own, i0); else idx.fill(0, i0, i0 + own.length); ia.needsUpdate = true; });
       });
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ia); g.computeBoundingSphere();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ia); if (sf) g.setAttribute('sfU', new THREE.BufferAttribute(sf, 3)); g.computeBoundingSphere();
       const me = new THREE.Mesh(g, b.mat); me.matrixAutoUpdate = false; SC.scene.add(me); b.mesh = me; b.list = null; batches.push(b);
     });
     SC.plan.cuts.forEach((c) => (c.leaves || []).forEach((f) => { // the core moves a leaf through setBoxes, so that is where the two drawings change places

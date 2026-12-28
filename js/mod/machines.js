@@ -16,19 +16,20 @@
 
   /* ---------- one mesh for many colours: the colour goes into the corners of the triangles ---------- */
   let flats = null;
-  const flatMats = () => (flats = flats || [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0 })].map(SC.patch));
+  const flatMats = () => (flats = flats || [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0 })].map((m) => { if (SC.tx && window.RE.surf) m.userData.surf = -1; return SC.patch(m); }));
   function flat(g, one) { // one: 1 = everything matt, 2 = everything metal, otherwise two meshes
     g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(), out = new THREE.Group(), rest = new THREE.Group(), l = [[], []], A = new THREE.Matrix4(), N = new THREE.Matrix3(), v = new THREE.Vector3(), keep = [];
     g.traverse((o) => { if (!o.isMesh) return; const m = o.material; if (m.map || m.transparent || !m.isMeshStandardMaterial || (m.emissive && m.emissive.getHex())) keep.push(o); else l[one ? 2 - one : m.metalness > 0.4 ? 0 : 1].push(o); });
     l.forEach((list, k) => {
       if (!list.length) return; let nv = 0, ni = 0; list.forEach((o) => { nv += o.geometry.attributes.position.count; ni += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; });
-      const P = new Float32Array(nv * 3), Q = new Float32Array(nv * 3), C = new Float32Array(nv * 3), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let a = 0, b = 0;
+      const P = new Float32Array(nv * 3), Q = new Float32Array(nv * 3), C = new Float32Array(nv * 3), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), S = flatMats()[k].userData.surf == null ? null : new Float32Array(nv * 3); let a = 0, b = 0;
       list.forEach((o) => {
         const e = o.geometry, p = e.attributes.position, n = e.attributes.normal, c = o.material.color; A.multiplyMatrices(inv, o.matrixWorld); N.getNormalMatrix(A);
         for (let i = 0; i < p.count; i++) { const j = (a + i) * 3; v.fromBufferAttribute(p, i).applyMatrix4(A).toArray(P, j); v.fromBufferAttribute(n, i).applyMatrix3(N).normalize().toArray(Q, j); C[j] = c.r; C[j + 1] = c.g; C[j + 2] = c.b; }
+        if (S) { const t = new THREE.Mesh(e, o.material); t.position.setFromMatrixPosition(A); t.quaternion.copy(o.quaternion); t.scale.copy(o.scale); S.set(window.RE.sfPart(t, o.material.userData.surf).geometry.attributes.sfU.array, a * 3); }
         const q = e.index ? e.index.count : p.count; for (let i = 0; i < q; i++) I[b + i] = a + (e.index ? e.index.getX(i) : i); a += p.count; b += q;
       });
-      const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.BufferAttribute(P, 3)); e.setAttribute('normal', new THREE.BufferAttribute(Q, 3)); e.setAttribute('color', new THREE.BufferAttribute(C, 3)); e.setIndex(new THREE.BufferAttribute(I, 1));
+      const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.BufferAttribute(P, 3)); e.setAttribute('normal', new THREE.BufferAttribute(Q, 3)); e.setAttribute('color', new THREE.BufferAttribute(C, 3)); e.setIndex(new THREE.BufferAttribute(I, 1)); if (S) e.setAttribute('sfU', new THREE.BufferAttribute(S, 3));
       const m = new THREE.Mesh(e, flatMats()[k]); m.userData.noBake = true; out.add(m);
     });
     if (keep.length) { keep.forEach((o) => { const m = A.multiplyMatrices(inv, o.matrixWorld).clone(); o.removeFromParent(); m.decompose(o.position, o.quaternion, o.scale); rest.add(o); }); K.bake(rest).children.slice().forEach((o) => out.add(o)); }

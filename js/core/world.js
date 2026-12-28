@@ -57,6 +57,27 @@
     return m;
   }
   SC.patch = patch;
+  /* Surface pattern for a piece of the building (setting "Surface textures"): a copy of the material with its own pattern.
+     u, v: metres per repeat of the pattern; swap: its grain runs along the picture's v; cm: metres of one floor or ceiling picture. */
+  const skins = new Map();
+  function skin(m, name, u, v, swap, cm) {
+    if (SC.tx === false || !RE.surf || m.userData.surf != null) return m;
+    const key = [m.uuid, name, u, v, swap, cm].join(); let s = skins.get(key);
+    if (!s) { s = m.clone(); const l = RE.surf.index[name]; s.userData = { surf: l, sfM: { u: u || RE.surf.tile[l], v: v || u || RE.surf.tile[l], swap: !!swap, cm: cm || 0 } }; skins.set(key, patch(s)); }
+    return s;
+  }
+  SC.skin = skin;
+  // sfU of building quads from their place in metres, so that neighbouring pieces fit together
+  function skinUV(q, m) {
+    const d = m.userData.sfM, l = m.userData.surf, out = new Float32Array(q.p.length);
+    for (let i = 0, k = 0; k < q.p.length; i++, k += 3) {
+      const x = q.p[k], y = q.p[k + 1], z = q.p[k + 2], nx = q.n[k], ny = q.n[k + 1], nz = q.n[k + 2], flat = Math.abs(ny) > 0.7, h = Math.hypot(nx, nz) || 1;
+      let a = flat ? x : (x * nz - z * nx) / h, b = flat ? z : y;
+      if (d.cm) { a = q.t[i * 2] * d.cm; b = q.t[i * 2 + 1] * d.cm; }
+      out[k] = (d.swap ? b : a) / d.u; out[k + 1] = (d.swap ? a : b) / d.v; out[k + 2] = l;
+    }
+    return out;
+  }
   const mat0 = K.mat; K.mat = function (c, o) { return patch(mat0(c, o)); };
   const slot0 = K.slot; K.slot = function (i, n, o) { return patch(slot0(i, n, o)); };
   const decal0 = K.decal; K.decal = function () { const m = decal0.apply(null, arguments); patch(m.material); return m; };
@@ -133,7 +154,7 @@
     gym: (g, W, H) => { band(g, W, H, [[0, 2.6, '#2f7a4f'], [2.6, 3, '#dedbd3']]); },
   };
   SC.wallStyle = (name, draw) => { WALLS[name] = draw; }; // modules may add styles before the world is built
-  const wallMat = (s) => K.mat('#ffffff', { map: T('w:' + s, 1024, 768, WALLS[s] || WALLS.plain), rough: 0.75 });
+  const wallMat = (s) => skin(K.mat('#ffffff', { map: T('w:' + s, 1024, 768, WALLS[s] || WALLS.plain), rough: 0.75 }), s === 'wctile' ? 'gloss' : 'paint');
   const FLOORS = {
     vinyl: [2, '#b9ab93', 0.32, (g, W, H) => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); const r = SC.rng(3); for (let i = 0; i < 1500; i++) { g.fillStyle = ['rgba(70,55,35,.055)', 'rgba(255,255,255,.16)', 'rgba(95,80,60,.05)'][i % 3]; g.fillRect(r() * W, r() * H, 1 + r() * 1.6, 12 + r() * 60); } }],
     marble: [2, '#55565a', 0.25, (g, W, H) => { g.fillStyle = '#e8e8ea'; g.fillRect(0, 0, W, H); const r = SC.rng(8); for (let i = 0; i < 90; i++) { g.strokeStyle = r() < 0.5 ? 'rgba(255,255,255,.55)' : 'rgba(40,40,46,.35)'; g.lineWidth = 0.6 + r() * 2.4; let x = r() * W, y = r() * H; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (r() - 0.35) * 90; y += (r() - 0.4) * 70; g.lineTo(x, y); } g.stroke(); } g.strokeStyle = 'rgba(20,20,22,.5)'; g.lineWidth = 2; for (let i = 0; i <= 4; i++) { g.strokeRect(i * W / 4, 0, 0.1, H); g.strokeRect(0, i * H / 4, W, 0.1); } }],
@@ -150,7 +171,19 @@
     white: [2, '#e8e6e0', 0.95, (g, W, H) => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); }],
     gymroof: [3, '#b9b19c', 0.8, (g, W, H) => { g.fillStyle = '#f4f2ea'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(60,54,44,.30)'; for (let i = 0; i < 12; i++) g.fillRect(i * W / 12, 0, 4, H); }],
   };
-  const surf = (set, pre, s) => { const d = set[s] || Object.values(set)[0]; return K.mat(d[1], { map: T(pre + s, 512, 512, d[3]), rough: d[2] }); };
+  // calmer pictures of vinyl and stone floors when the fine detail comes from the surface pattern (same overall colour)
+  const blobs = (g, W, H, n, cols, r0, r1, seed) => { const r = SC.rng(seed); for (let i = 0; i < n; i++) { const x = r() * W, y = r() * H, q = r0 + r() * (r1 - r0), c = cols[i % cols.length]; for (const dx of [-W, 0, W]) for (const dy of [-H, 0, H]) { const a = x + dx, b = y + dy; if (a + q < 0 || a - q > W || b + q < 0 || b - q > H) continue; const gr = g.createRadialGradient(a, b, 0, a, b, q); gr.addColorStop(0, `rgba(${c})`); gr.addColorStop(1, `rgba(${c.replace(/[^,]+$/, '0')})`); g.fillStyle = gr; g.fillRect(a - q, b - q, q * 2, q * 2); } } };
+  const CALM = {
+    vinyl: (g, W, H) => { g.fillStyle = '#fbfbfa'; g.fillRect(0, 0, W, H); blobs(g, W, H, 90, ['90,72,48,.022', '255,255,255,.4'], 18, 60, 3); speck(g, W, H, 2600, ['rgba(70,55,35,.11)', 'rgba(255,255,255,.6)', 'rgba(110,90,65,.09)'], 1.4, 13); },
+    marble: (g, W, H) => { g.fillStyle = '#e8e8ea'; g.fillRect(0, 0, W, H); blobs(g, W, H, 90, ['40,40,48,.12', '255,255,255,.28'], 20, 70, 8); speck(g, W, H, 2400, ['rgba(30,30,36,.22)', 'rgba(255,255,255,.7)', 'rgba(70,64,60,.16)'], 1.5, 18); g.strokeStyle = 'rgba(20,20,22,.5)'; g.lineWidth = 2; for (let i = 0; i <= 4; i++) { g.strokeRect(i * W / 4, 0, 0.1, H); g.strokeRect(0, i * H / 4, W, 0.1); } },
+  };
+  // pattern, metres per repeat along and across, grain along the picture's v
+  const FSKIN = { vinyl: ['lino', 2], marble: ['stone', 0.5], wood: ['plank', 1.6, 1.6 / 3, true], tile: ['stone', 0.3], gym: ['plank', 1.6, 0.48], concrete: ['rubber', 0.8], paving: ['stone', 0.5] };
+  const CSKIN = { wood: ['plank', 1.6, 1.2], slats: ['plank', 1.6, 0.48, true], tile: ['tile', 0.6], white: ['paint'], gymroof: ['powder', 0.8] };
+  const surf = (set, pre, s) => {
+    const k = set[s] ? s : Object.keys(set)[0], d = set[k], on = SC.tx !== false && !!RE.surf, calm = on && set === FLOORS && CALM[k], p = (set === FLOORS ? FSKIN : CSKIN)[k], m = K.mat(d[1], { map: T(pre + (calm ? 'c:' : '') + s, 512, 512, calm || d[3]), rough: d[2] });
+    return p ? skin(m, p[0], p[1], p[2], p[3], d[0]) : m;
+  };
   SC.floorMat = (s) => surf(FLOORS, 'f:', s); SC.floorScale = (s) => (FLOORS[s] || FLOORS.vinyl)[0];
 
   /* ---------- quad collector ---------- */
@@ -162,7 +195,7 @@
     [a, b, c, d].forEach((v, k) => { q.p.push(v[0], v[1], v[2]); q.n.push(n[0], n[1], n[2]); q.t.push(uv ? uv[k][0] : 0, uv ? uv[k][1] : 0); });
     if (s >= 0) q.i.push(o, o + 1, o + 2, o, o + 2, o + 3); else q.i.push(o, o + 2, o + 1, o, o + 3, o + 2);
   };
-  Mesher.prototype.build = function () { const g = new THREE.Group(); this.by.forEach((q, m) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(q.n, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(q.t, 2)); b.setIndex(q.i); const me = new THREE.Mesh(b, m); me.matrixAutoUpdate = false; g.add(me); }); return g; };
+  Mesher.prototype.build = function () { const g = new THREE.Group(); this.by.forEach((q, m) => { const b = new THREE.BufferGeometry(), pic = m.map && m.map.image; if (pic && pic.width === 1024 && pic.height === 768) m = skin(m, 'paint'); /* wall pictures of other modules */ if (m.userData.sfM) b.setAttribute('sfU', new THREE.BufferAttribute(skinUV(q, m), 3)); b.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(q.n, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(q.t, 2)); b.setIndex(q.i); const me = new THREE.Mesh(b, m); me.matrixAutoUpdate = false; g.add(me); }); return g; };
   SC.Mesher = Mesher;
 
   /* ---------- rooms ---------- */
@@ -179,6 +212,7 @@
   const nearby = (r) => (r.nb = r.nb || P.rooms.filter((q) => q.y < r.y + r.h - 0.5 && q.y + q.h > r.y + 0.8));
   function buildWalls(r, M) {
     const facade = K.mat('#d8d3c7', { rough: 0.9 }), facade2 = K.mat('#b9602b', { rough: 0.85 }), rev = K.mat('#cfccc4', { rough: 0.81 }); Object.assign(rev, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }); // sides of an opening: where a wall lies in the same plane, the wall wins (no flicker)
+    const reveal = skin(rev, 'paint');
     r.windows = [];
     [['n', r.x0, r.x1, r.z0, -1], ['s', r.x0, r.x1, r.z1, 1], ['w', r.z0, r.z1, r.x0, -1], ['e', r.z0, r.z1, r.x1, 1]].forEach(([side, a, b, at, dir]) => {
       const alongX = side === 'n' || side === 's', earth = r.L === 'B' && r.kind !== 'gym';
@@ -206,15 +240,15 @@
             const u0 = us[i], u1 = us[i + 1], y0 = ys[j], y1 = ys[j + 1];
             if (open(i, j)) {
               if (cs.some((c) => c.lined && u0 >= c.u0 - 1e-3 && u1 <= c.u1 + 1e-3 && y0 >= c.y0 - 1e-3 && y1 <= c.y1 + 1e-3)) { run = null; continue; }
-              if (!open(i - 1, j) && i > 0) M.quad(rev, pt(u0, y0, inn), pt(u0, y1, inn), pt(u0, y1, out), pt(u0, y0, out), Ua(1));
-              if (!open(i + 1, j) && i < us.length - 2) M.quad(rev, pt(u1, y0, inn), pt(u1, y1, inn), pt(u1, y1, out), pt(u1, y0, out), Ua(-1));
-              if (j > 0 && !open(i, j - 1)) M.quad(rev, pt(u0, y0, inn), pt(u1, y0, inn), pt(u1, y0, out), pt(u0, y0, out), [0, 1, 0]);
-              if (j < ys.length - 2 && !open(i, j + 1)) M.quad(rev, pt(u0, y1, inn), pt(u1, y1, inn), pt(u1, y1, out), pt(u0, y1, out), [0, -1, 0]);
+              if (!open(i - 1, j) && i > 0) M.quad(reveal, pt(u0, y0, inn), pt(u0, y1, inn), pt(u0, y1, out), pt(u0, y0, out), Ua(1));
+              if (!open(i + 1, j) && i < us.length - 2) M.quad(reveal, pt(u1, y0, inn), pt(u1, y1, inn), pt(u1, y1, out), pt(u1, y0, out), Ua(-1));
+              if (j > 0 && !open(i, j - 1)) M.quad(reveal, pt(u0, y0, inn), pt(u1, y0, inn), pt(u1, y0, out), pt(u0, y0, out), [0, 1, 0]);
+              if (j < ys.length - 2 && !open(i, j + 1)) M.quad(reveal, pt(u0, y1, inn), pt(u1, y1, inn), pt(u1, y1, out), pt(u0, y1, out), [0, -1, 0]);
               run = null; continue;
             }
             // split at 3 m so tall rooms do not stretch the pattern
             const parts = r.h > 3.05 && y0 < yb + 3 && y1 > yb + 3 ? [[y0, yb + 3], [yb + 3, y1]] : [[y0, y1]];
-            parts.forEach(([p, q]) => M.quad(p >= yb + 3 - 1e-3 && r.kind !== 'stairs' ? K.mat(r.kind === 'gym' ? '#d9d5ca' : '#e6e3db', { rough: 0.85 }) : wm, pt(u0, p, inn), pt(u1, p, inn), pt(u1, q, inn), pt(u0, q, inn), N(-dir), [uv(u0, p), uv(u1, p), uv(u1, q), uv(u0, q)]));
+            parts.forEach(([p, q]) => M.quad(p >= yb + 3 - 1e-3 && r.kind !== 'stairs' ? skin(K.mat(r.kind === 'gym' ? '#d9d5ca' : '#e6e3db', { rough: 0.85 }), 'paint') : wm, pt(u0, p, inn), pt(u1, p, inn), pt(u1, q, inn), pt(u0, q, inn), N(-dir), [uv(u0, p), uv(u1, p), uv(u1, q), uv(u0, q)]));
             if (sg.ext) { const e0 = i === 0 && sg.a === a ? 0.3 : 0, e1 = i === us.length - 2 && sg.b === b ? 0.3 : 0, lo = y0 <= yb + 0.01 ? y0 - (r.L === 'F' ? 0.62 : 0.1) : y0, hi = y1 + (y1 > yt - 0.01 ? 0.6 : 0); (SC.outMesher).quad(y0 > yb + 2.7 || y1 < yb + 0.96 ? facade2 : facade, pt(u0 - e0, lo, out), pt(u1 + e1, lo, out), pt(u1 + e1, hi, out), pt(u0 - e0, hi, out), N(dir)); }
             if (run && Math.abs(run.y1 - y0) < 1e-4) run.y1 = y1; else { run = { u0, u1, y0, y1 }; runs.push(run); }
           }
@@ -250,7 +284,7 @@
     }
     r.arch.add(M.build());
     if (r.ceil !== 'none' && !r.noLamps) {
-      const m = (r.lampMat = patch(new THREE.MeshStandardMaterial({ color: 0x9a9a98, emissive: 0xf4f8ff, emissiveIntensity: 0.95, roughness: 0.6 }))), g = new THREE.Group(), rim = K.mat('#d9d8d3', { rough: 0.5 }), big = r.ceil === 'tile';
+      const m = (r.lampMat = patch(new THREE.MeshStandardMaterial({ color: 0x9a9a98, emissive: 0xf4f8ff, emissiveIntensity: 0.95, roughness: 0.6 }))), g = new THREE.Group(), rim = skin(K.mat('#d9d8d3', { rough: 0.5 }), 'powder'), big = r.ceil === 'tile';
       r.lampPos.forEach(([x, z]) => { const along = r.w > r.d || z > r.turnFrom, w = big ? 0.58 : along ? 1.15 : 0.32, d = big ? 0.58 : along ? 0.32 : 1.15, y = r.y + r.h; if (r.h > 5) { K.box(g, 1.3, 0.09, 0.4, x, y - 0.5, z, rim); K.box(g, 1.2, 0.01, 0.32, x, y - 0.51, z, m); return; } K.box(g, w + 0.08, 0.03, d + 0.08, x, y - 0.03, z, rim); K.box(g, w, 0.008, d, x, y - 0.037, z, m); });
       const b = K.bake(g); b.children.forEach((c) => { c.castShadow = c.receiveShadow = false; }); r.arch.add(b);
     }
@@ -260,7 +294,7 @@
   /* ---------- glass, frames, rails ---------- */
   const glassMat = () => K.mat('#9fb6c4', { rough: 0.05, metal: 0.1, opacity: 0.16 });
   function glazing(parent, w, o) {
-    const g = new THREE.Group(), m = K.mat(o.colour || '#1f1d1c', { rough: 0.5 }), al = w.alongX, a = al ? w.x0 : w.z0, b = al ? w.x1 : w.z1, c = al ? (w.z0 + w.z1) / 2 : (w.x0 + w.x1) / 2, t = o.t || 0.07, k = o.bar || 0.05;
+    const g = new THREE.Group(), m = skin(K.mat(o.colour || '#1f1d1c', { rough: 0.5 }), 'powder'), al = w.alongX, a = al ? w.x0 : w.z0, b = al ? w.x1 : w.z1, c = al ? (w.z0 + w.z1) / 2 : (w.x0 + w.x1) / 2, t = o.t || 0.07, k = o.bar || 0.05;
     const B = (u0, u1, y0, y1, th, mm) => (al ? K.box(g, u1 - u0, y1 - y0, th, (u0 + u1) / 2, y0, c, mm) : K.box(g, th, y1 - y0, u1 - u0, c, y0, (u0 + u1) / 2, mm));
     B(a, b, w.y0, w.y0 + k, t, m); B(a, b, w.y1 - k, w.y1, t, m); B(a, a + k, w.y0, w.y1, t, m); B(b - k, b, w.y0, w.y1, t, m);
     const n = Math.max(1, Math.round((b - a) / (o.mull || 1.6))); for (let i = 1; i < n; i++) { const u = a + (b - a) * i / n; B(u - k / 2, u + k / 2, w.y0, w.y1, t, m); }
@@ -274,15 +308,15 @@
   function octagon(parent, c) { // display window with an eight-sided black frame
     const g = new THREE.Group(), x = (c.x0 + c.x1) / 2, y = (c.y0 + c.y1) / 2, z = (c.z0 + c.z1) / 2, R = Math.min(c.x1 - c.x0, c.y1 - c.y0) / 2, pts = (r) => Array.from({ length: 8 }, (_, i) => { const a = PI / 8 + i * PI / 4; return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r); });
     const sh = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector2(a * (c.x1 - c.x0) / 2, b * (c.y1 - c.y0) / 2))); sh.holes.push(new THREE.Path(pts(R * 0.98)));
-    const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.22, bevelEnabled: false }), K.mat('#e07a1c', { rough: 0.75 })); plate.position.set(x, y, z - 0.11); g.add(plate);
-    const fr = new THREE.Shape(pts(R * 1.12)); fr.holes.push(new THREE.Path(pts(R * 0.86))); [0.11, -0.15].forEach((d) => { const f = new THREE.Mesh(new THREE.ExtrudeGeometry(fr, { depth: 0.04, bevelEnabled: false }), K.mat('#17181a', { rough: 0.5 })); f.position.set(x, y, z + d); g.add(f); });
+    const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.22, bevelEnabled: false }), skin(K.mat('#e07a1c', { rough: 0.75 }), 'paint')); plate.position.set(x, y, z - 0.11); g.add(plate);
+    const fr = new THREE.Shape(pts(R * 1.12)); fr.holes.push(new THREE.Path(pts(R * 0.86))); [0.11, -0.15].forEach((d) => { const f = new THREE.Mesh(new THREE.ExtrudeGeometry(fr, { depth: 0.04, bevelEnabled: false }), skin(K.mat('#17181a', { rough: 0.5 }), 'powder')); f.position.set(x, y, z + d); g.add(f); });
     const p = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts(R * 0.95))), K.mat('#9fb6c4', { rough: 0.05, metal: 0.1, opacity: 0.16, side: THREE.DoubleSide })); p.position.set(x, y, z); g.add(p);
     parent.add(K.bake(g)); SC.solid(c.x0, c.y0, z - 0.11, c.x1, c.y1, z + 0.11);
   }
-  const RAIL = () => K.mat('#2f8fb5', { rough: 0.35, metal: 0.2 });
+  const RAIL = () => skin(K.mat('#2f8fb5', { rough: 0.35, metal: 0.2 }), 'powder');
   function rail(parent, c) { // white kerb with a black bench on it, blue tubes above
     const g = new THREE.Group(), al = c.x1 - c.x0 > c.z1 - c.z0, a = al ? c.x0 : c.z0, b = al ? c.x1 : c.z1, m = al ? (c.z0 + c.z1) / 2 : (c.x0 + c.x1) / 2, B = (u0, u1, y, h, off, th, mm) => (al ? K.box(g, u1 - u0, h, th, (u0 + u1) / 2, c.y0 + y, m + off, mm) : K.box(g, th, h, u1 - u0, m + off, c.y0 + y, (u0 + u1) / 2, mm));
-    B(a, b, 0, 0.34, 0, 0.36, K.mat('#dedbd3', { rough: 0.85 })); B(a, b, 0.34, 0.06, 0, 0.44, K.mat('#1b1a1a', { rough: 0.45 }));
+    B(a, b, 0, 0.34, 0, 0.36, skin(K.mat('#dedbd3', { rough: 0.85 }), 'paint')); B(a, b, 0.34, 0.06, 0, 0.44, skin(K.mat('#1b1a1a', { rough: 0.45 }), 'laminate'));
     const R = (u0, y0, u1, y1) => K.rod(g, al ? [u0, c.y0 + y0, m] : [m, c.y0 + y0, u0], al ? [u1, c.y0 + y1, m] : [m, c.y0 + y1, u1], 0.02, RAIL(), 7);
     [0.62, 0.86, 1.1].forEach((y) => R(a + 0.03, y, b - 0.03, y)); const n = Math.max(1, Math.round((b - a) / 1.6)); for (let i = 0; i <= n; i++) { const u = a + 0.05 + (b - a - 0.1) * i / n; R(u, 0.38, u, 1.1); }
     parent.add(K.bake(g)); if (al) SC.solid(a, c.y0, m - 0.18, b, c.y0 + 1.12, m + 0.18); else SC.solid(m - 0.18, c.y0, a, m + 0.18, c.y0 + 1.12, b);
@@ -340,7 +374,8 @@
   // 0 below -w, u above w, a smooth bend between: stair ramps start and end without a kink
   const soft = (u, w) => (u <= -w ? 0 : u >= w ? u : (u + w) * (u + w) / (4 * w));
   function buildStair(s) {
-    const g = new THREE.Group(), dark = SC.floorMat('marble'), lightM = K.mat('#cfcbc2', { rough: 0.8 }), R = RAIL();
+    // stone treads: with patterns a plain speckled stone (the floor picture would be squeezed on a narrow step)
+    const g = new THREE.Group(), dark = SC.tx !== false && RE.surf ? skin(K.mat('#505155', { rough: 0.25 }), 'worktop') : SC.floorMat('marble'), lightM = skin(K.mat('#cfcbc2', { rough: 0.8 }), 'paint'), R = RAIL();
     const mid = (s.y0 + s.y1) / 2, room = SC.roomAt(s.type === 'spiral' ? s.x : (s.x0 + s.x1) / 2, Math.min(s.y0, s.y1) + 0.5, s.type === 'spiral' ? s.z : (s.z0 + s.z1) / 2);
     const step = (x0, z0, x1, z1, top, rise) => { K.box(g, x1 - x0, 0.035, z1 - z0, (x0 + x1) / 2, top - 0.035, (z0 + z1) / 2, dark); K.box(g, x1 - x0 - 0.004, rise + 0.08, z1 - z0 - 0.004, (x0 + x1) / 2, top - rise - 0.115, (z0 + z1) / 2, lightM); SC.solid(x0, top - rise - 0.1, z0, x1, top, z1, { walk: true }); };
     if (s.type === 'u') {
@@ -375,8 +410,8 @@
       zs.forEach((z, q) => { (q === 1 ? [0.5, 0.95] : [0.95]).forEach((h) => { for (let i = 0; i < 3; i++) K.rod(g, [s.x0 + ln[i][0], ln[i][1] + h, z], [s.x0 + ln[i + 1][0], ln[i + 1][1] + h, z], 0.022, R, 8); }); ln.forEach(([a, y]) => { if (q === 1) K.rod(g, [s.x0 + a, y, z], [s.x0 + a, y + 0.95, z], 0.02, R, 7); }); });
       for (let i = 0; i < 6; i++) { const a = D * i / 6, b = D * (i + 1) / 6, y = s.y0 - H * (i + 1) / 6; SC.solid(s.x0 + a, y, zs[1] - 0.05, s.x0 + b, y + 1.35, zs[1] + 0.05); }
     } else {
-      const n = 21, H = s.y1 - s.y0, D2 = PI / 180; K.cyl(g, 0.07, H + 1, s.x, s.y0 + (H + 1) / 2, s.z, K.mat('#2b2c2e', { rough: 0.5 }));
-      for (let i = 0; i < n; i++) { const a = (s.a0 + s.turn * (i + 0.5) / n) * D2, y = s.y0 + H * (i + 1) / n, o = new THREE.Group(); o.position.set(s.x, y, s.z); o.rotation.y = -a; K.slab(o, [[0.05, -0.05], [s.r, -0.17], [s.r, 0.17], [0.05, 0.05]], 0.045, -0.045, K.mat('#a9713f', { rough: 0.5, tex: 'wood' })); g.add(o); K.rod(g, [s.x + Math.cos(a) * s.r, y, s.z + Math.sin(a) * s.r], [s.x + Math.cos(a) * s.r, y + 0.95, s.z + Math.sin(a) * s.r], 0.011, R, 6); if (i) { const p = (s.a0 + s.turn * (i - 0.5) / n) * D2; K.rod(g, [s.x + Math.cos(p) * s.r, y - H / n + 0.95, s.z + Math.sin(p) * s.r], [s.x + Math.cos(a) * s.r, y + 0.95, s.z + Math.sin(a) * s.r], 0.018, R, 6); } }
+      const n = 21, H = s.y1 - s.y0, D2 = PI / 180; K.cyl(g, 0.07, H + 1, s.x, s.y0 + (H + 1) / 2, s.z, skin(K.mat('#2b2c2e', { rough: 0.5 }), 'powder'));
+      for (let i = 0; i < n; i++) { const a = (s.a0 + s.turn * (i + 0.5) / n) * D2, y = s.y0 + H * (i + 1) / n, o = new THREE.Group(); o.position.set(s.x, y, s.z); o.rotation.y = -a; K.slab(o, [[0.05, -0.05], [s.r, -0.17], [s.r, 0.17], [0.05, 0.05]], 0.045, -0.045, skin(K.mat('#a9713f', { rough: 0.5, tex: 'wood' }), 'ply')); g.add(o); K.rod(g, [s.x + Math.cos(a) * s.r, y, s.z + Math.sin(a) * s.r], [s.x + Math.cos(a) * s.r, y + 0.95, s.z + Math.sin(a) * s.r], 0.011, R, 6); if (i) { const p = (s.a0 + s.turn * (i - 0.5) / n) * D2; K.rod(g, [s.x + Math.cos(p) * s.r, y - H / n + 0.95, s.z + Math.sin(p) * s.r], [s.x + Math.cos(a) * s.r, y + 0.95, s.z + Math.sin(a) * s.r], 0.018, R, 6); } }
       const w = s.turn / n / 2, line = (a) => s.y0 + H / s.turn * (soft(a + w, w) - soft(a + w - s.turn, w)); // height at angle a
       SC.addRamp({ x0: s.x - s.r, z0: s.z - s.r, x1: s.x + s.r, z1: s.z + s.r, at: (x, z, y) => { const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz); if (d > s.r + 0.05 || d < 0.05) return null; let a = Math.atan2(dz, dx) / D2 - s.a0; a = ((a % 360) + 360) % 360; if (a > s.turn) { if (y > s.y1 - 0.6 || a <= (s.turn + 360) / 2) return s.y1; a -= 360; } return line(a); } });
       // The outer railing is solid from the end of the entrance to its last post. It stands a little outside the drawn bars, so
