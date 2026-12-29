@@ -130,6 +130,7 @@
   function splash(p) { p.wet = true; p.vx = (Math.random() - 0.5) * 1.6; p.vz = (Math.random() - 0.5) * 1.6; p.vy = 0.6 + Math.random() * 0.9; p.t = 0; p.life = 0.3; p.size *= 0.7; p.far = 99; }
   // Push light things that stand in the jet
   function blow(o, d, range, F, dt) {
+    if (SC.fire) SC.fire.douse(o, d, range, dt);
     const got = new Set(), push = (r) => {
       if (!r || got.has(r) || r.kind !== 'thing' || r.fixed || r.gone || r === SC.held || !r.b || r.mass > 7) return; got.add(r);
       const b = r.b.position, x = b.x - o.x, y = b.y - o.y, z = b.z - o.z, a = x * d.x + y * d.y + z * d.z; if (a < 0.15 || a > range) return; if (Math.sqrt(Math.max(0, x * x + y * y + z * z - a * a)) > 0.22 + 0.14 * a + Math.max(r.size.w, r.size.h) * 0.5) return;

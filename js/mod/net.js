@@ -177,7 +177,7 @@
 
   /* ---------- what one person can do ---------- */
   // [a second, burst]: removing others' things, one's own, claiming, claiming far away (pushed by something), doors and uses, lights (a fire drill), shared states, new things, effects, map jumps, ignored messages
-  const RATE = { rm: [3, 15], own: [10, 60], claim: [15, 60], far: [2, 30], act: [5, 20], light: [10, 40], state: [40, 120], spawn: [10, 160], fx: [5, 20], jump: [1, 2], bad: [5, 150] };
+  const RATE = { rm: [3, 15], own: [10, 60], claim: [15, 60], far: [2, 30], act: [5, 20], light: [10, 40], state: [40, 120], spawn: [10, 160], fx: [5, 20], jump: [1, 2], bad: [5, 150], fire: [2, 10] };
   function take(who, k) { const [rate, burst] = RATE[k], t = now(), bk = who.bk || (who.bk = {}), b = bk[k] || (bk[k] = [burst, t]); b[0] = Math.min(burst, b[0] + (t - b[1]) / 1000 * rate); b[1] = t; if (b[0] < 1) return false; b[0]--; return true; }
   let lenient = 0, alive = 0;
   function beat() { const t = now(); if (alive && t - alive > 2000) lenient = t + 2000; alive = t; } // after a stall of this computer everything arrives at once
@@ -265,6 +265,9 @@
       case 'v': { const q = typeof e[1] === 'string' && states.get(e[1]); if (!q) return; let at = null; try { at = q.at && q.at(e[2]); } catch (x) { return; }
         if ((at && !near(p, at[0], at[1], at[2], 9)) || !take(l, 'state')) return refused(l, back(['v', e[1], q.get()]));
         if (setState2(e[1], e[2], id)) pass(['v', e[1], e[2]]); return; }
+      case 'g': { const [, nid, k] = e, r = isNid(nid) && byNid.get(nid); if (!r || !SC.fire || !(k === 0 || k === 1)) return; const h = p.held && byNid.get(p.held), tool = k ? 'lighter' : /^(extinguisher2|hydrant_nozzle)$/;
+        const ok = near(p, r.x, r.y, r.z, k ? 6 : 10) && (now() < lenient || !!h && (k ? h.type === tool : tool.test(h.type))) && r !== SC.held && !r.heldBy && take(l, 'fire') && fire(nid, k, 0);
+        if (!ok) return refused(l, back(['g', nid, SC.fire.list.has(r) ? 1 : 0])); pass(['g', nid, k]); return; }
       case 'k': { if (!fobRec || !SC.keyfob || SC.keyfob.has()) return; if (!(near(p, fobRec.x, fobRec.y, fobRec.z, 5) && take(l, 'act'))) return refused(l); takeFob(id); pass(['k']); return; }
       case 'u': { const o = isNid(e[1]) && (byNid.get(e[1]) || fixture(e[1])); if (!o) return; if (!(near(p, o.x, o.y, o.z, 10) && take(l, 'act'))) return refused(l); if (replay(e, id)) { const ev = e.slice(0, 5); useLog(ev, id); pass(ev); } return; }
       case 'b': { if (!isBreak(e)) return; if (!(near(p, e[1], e[2], e[3], 40) && take(l, 'fx'))) return refused(l); breakHere(e); pass(e.slice(0, 7)); return; }
@@ -277,6 +280,9 @@
   const CHIPS = ['glass', 'china', 'clay', 'soil'];
   const isBreak = (e) => inside(e[1], e[2], e[3]) && CHIPS.includes(e[4]) && int(e[5], 1, 8) && num(e[6], 0, 0.3);
   function breakHere(e) { if (SC.breakAt) SC.as(null, false, () => SC.breakAt(e[1], e[2], e[3], e[4], e[5], e[6])); }
+  // a fire that somebody lit or put out (js/mod/fire.js); that a thing is burnt down arrives as its removal
+  net.burn = (r, k) => { if (live() && synced && !SC.remoteUse && r.nid) say(['g', r.nid, k ? 1 : 0]); };
+  const fire = (nid, k, age) => { const r = isNid(nid) && byNid.get(nid); return !!r && !!SC.fire && SC.fire.set(r, k, age); };
   net.broke = (x, y, z, m, n, spread) => { if (live() && synced && !SC.remoteUse) say(['b', r3(x), r3(y), r3(z), m, n, r3(spread)]); };
   function remove(nid) {
     const r = isNid(nid) && byNid.get(nid); if (!r || r.type === 'key_fob' || (r.fixed && !r.def.use)) return false; applying++; unfollow(r); SC.remove(r); applying--; return true;
@@ -294,7 +300,7 @@
       if (r.gone || !r.nid) return; const pose = poseOf(r), holder = r === SC.held ? H : r.heldBy;
       if (holder) add(['o', r.nid, 1, pose], holder); else if (differs(pose, homeOf(r), 0.015) || r.owner) { const o = r.owner || H; add(['o', r.nid, 0, pose], o); if (!r.follow && !r.sending) add(['f', r.nid, pose, 0], o); }
     });
-    gone.forEach((nid) => add(['x', nid])); add(['e']); return L;
+    gone.forEach((nid) => add(['x', nid])); if (SC.fire) SC.fire.list.forEach((r) => { if (r.nid) add(['g', r.nid, 1, Math.round(r.burn.t)]); }); add(['e']); return L;
   }
 
   /* ---------- the guest ---------- */
@@ -327,6 +333,7 @@
       case 'd': if (int(e[1], 0, P.cuts.length - 1) && P.cuts[e[1]].leaves) { note('d' + e[1]); setDoor(e[1], !!e[2]); } return;
       case 'i': if (int(e[1], 0, P.rooms.length - 1)) { note('i' + e[1]); setLit(e[1], !!e[2]); } return;
       case 'v': setState2(e[1], e[2], from); return;
+      case 'g': if ((e[2] === 0 || e[2] === 1) && (e[3] === undefined || num(e[3], 0, 60))) fire(e[1], e[2], e[3] || 0); return;
       case 'k': takeFob(from); return;
       case 'u': replay(e, from); return;
       case 'b': if (isBreak(e)) breakHere(e); return;
@@ -530,13 +537,13 @@
   // a join that waited for the page to load again
   try { const v = JSON.parse(sessionStorage.getItem(RK)); sessionStorage.removeItem(RK); if (v && typeof v.c === 'string' && Date.now() - v.t < 120000) net.pending = { code: v.c, look: cleanLook(v.l) }; } catch (e) { /* none */ }
   function changed() { // what is not as it was built ('' = nothing)
-    if (been || touched) return been ? 'room' : 'used';
+    if (been || touched) return been ? 'room' : 'used'; if (SC.fire && SC.fire.list.size) return 'fire';
     for (const r of SC.looseThings) if (!r.gone && r.nid && r.nid.indexOf('~') < 0 && differs(poseOf(r), homeOf(r), 0.03)) return 'moved ' + r.nid;
     if (P.cuts.some((c) => c.leaves && !!c.opened !== !!c.open) || (lit0 && P.rooms.some((r, i) => (r.lit !== false) !== lit0[i]))) return 'door or light';
     for (const [k, q] of states) if (JSON.stringify(q.get()) !== q.start) return 'state ' + k; return '';
   }
   net.changed = changed;
-  const version = () => 'mp1.' + P.rooms.length + '.' + P.cuts.length + '.' + ((window.SC_LAYOUT && window.SC_LAYOUT.saved) || '') + '.' + SC.fixtures.filter((f) => f.nid && f.nid.indexOf('>') < 0).length;
+  const version = () => 'mp2.' + P.rooms.length + '.' + P.cuts.length + '.' + ((window.SC_LAYOUT && window.SC_LAYOUT.saved) || '') + '.' + SC.fixtures.filter((f) => f.nid && f.nid.indexOf('>') < 0).length;
   // the school must be complete first; it is furnished faster while somebody waits for it
   function whenReady(me, go) {
     if (furnished) return go(); if (wasPlaying === undefined) wasPlaying = SC.playing; SC.playing = false;

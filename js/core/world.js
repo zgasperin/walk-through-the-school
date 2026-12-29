@@ -446,13 +446,14 @@
 
   /* ---------- which rooms can be seen ---------- */
   const seeThrough = (c) => c.kind !== 'door' || c.seen || c.ajar || /glass|fire|exit|mesh/.test(c.look);
+  const within = (c, x, z) => !c.lift && x > c.x0 - 0.06 && x < c.x1 + 0.06 && z > c.z0 - 0.06 && z < c.z1 + 0.06; // in the doorway of a closed door both sides are drawn
   let shown = new Set(); SC.visible = shown;
   SC.updateVisible = function (from, x, z) {
     const seen = new Map([[from, 2]]), q = [[from, 0]]; let guard = 0;
     while (q.length && guard++ < 900) {
       const [r, dep] = q.shift(), lv = seen.get(r);
       for (const c of r.links) {
-        if (!seeThrough(c)) continue;
+        if (!seeThrough(c) && !(r === from && within(c, x, z))) continue;
         const o = c.a === r ? c.b : c.a, dx = Math.max(c.x0 - x, 0, x - c.x1), dz = Math.max(c.z0 - z, 0, z - c.z1), d = Math.hypot(dx, dz);
         if (d > 75) continue;
         const tr = c.kind === 'glass' && c.y0 - P.LEVEL[c.L] > 2; // glass strips show the room, not what stands in it
@@ -482,7 +483,7 @@
     const w = c.x1 - c.x0, dp = c.z1 - c.z0; // a virtual link is either a hole between storeys (seen as its top face) or an upright, thin doorway on one floor
     if (c.virtual && Math.min(w, dp) >= 0.5) return project([[c.x0 - m, c.y1, c.z0 - m], [c.x1 + m, c.y1, c.z0 - m], [c.x1 + m, c.y1, c.z1 + m], [c.x0 - m, c.y1, c.z1 + m]]);
     const x = (c.x0 + c.x1) / 2, z = (c.z0 + c.z1) / 2, a = c.y0 - m, b = c.y1 + m;
-    return (c.virtual ? w > dp : c.alongX) ? project([[c.x0 - m, a, z], [c.x1 + m, a, z], [c.x1 + m, b, z], [c.x0 - m, b, z]]) : project([[x, a, c.z0 - m], [x, a, c.z1 + m], [x, b, c.z1 + m], [x, b, c.z0 - m]]);
+    return (c.virtual ? w > dp : c.alongX) ? project([[c.x0 - m, a, z], [c.x1 + m, a, z], [c.x1 + m, b, z], [c.x0 - m, b, z]]) : project([[x, a, c.z0 - m - (c.wider || 0)], [x, a, c.z1 + m], [x, b, c.z1 + m], [x, b, c.z0 - m - (c.wider || 0)]]);
   }
   SC.updateDrawn = function (from, cam) {
     vp.multiplyMatrices(SC.camera.projectionMatrix, SC.camera.matrixWorldInverse); const pos = SC.camera.position, lev = new Map([[from, 2]]), q = [[from, FULL, 0, null]]; let guard = 0;
@@ -492,7 +493,7 @@
     while (q.length && guard++ < 1500) {
       const [r, w, dep, via] = q.shift();
       for (const c of r.links) {
-        if (c === via || !seeThrough(c)) continue; const o = c.a === r ? c.b : c.a; if (r === OUT && from !== OUT && !from.outdoor) continue;
+        if (c === via || !seeThrough(c) && !(r === from && within(c, pos.x, pos.z) && pos.y > c.y0 && pos.y < c.y1 + 0.4)) continue; const o = c.a === r ? c.b : c.a; if (r === OUT && from !== OUT && !from.outdoor) continue;
         const k = clipTo(opening(c, pos), w); if (!k) continue;
         const dx = Math.max(c.x0 - pos.x, 0, pos.x - c.x1), dz = Math.max(c.z0 - pos.z, 0, pos.z - c.z1), d = Math.hypot(dx, dz), tr = c.kind === 'glass' && c.y0 - P.LEVEL[c.L] > 2, tiny = (k[2] - k[0]) * (k[3] - k[1]) < 0.0012;
         const v = tr || (tiny && d > 8) || d > (o.kind === 'corridor' || o.h > 5 ? 60 : 30) ? 1 : lev.get(r); visit(o, c.virtual && Math.min(c.x1 - c.x0, c.z1 - c.z0) < 0.5 ? w : k, v, dep, c, true); // beyond a glass strip too: shells only. The openings inside the fab lab are only roughly in the plan: no narrowing there
@@ -511,7 +512,7 @@
     SC.outMesher = new Mesher();
     bakeOutside();
     P.rooms.forEach(buildRoom);
-    buildCuts(); linkLevels(); P.stairs.forEach(buildStair); buildOutside();
+    buildCuts(); P.cuts.forEach((c) => { if (c.kind === 'gap' && c.a === P.byId['F-CW'] && c.b === P.byId['F-CS']) c.wider = 0.9; }); /* past the cut-off corner of the reading room (its notch) one looks round the corner */ linkLevels(); P.stairs.forEach(buildStair); buildOutside();
     P.rooms.forEach(bakeRoom);
   };
 })();

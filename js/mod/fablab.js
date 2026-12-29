@@ -602,6 +602,7 @@
   function links() {
     const link = (a, b, x0, x1, z0, z1, y0, y1, o) => { const c = Object.defineProperties({ kind: 'gap', L: 'G', x0, x1, z0, z1, y0, y1, a, b, virtual: true }, o || {}); a.links.push(c); b.links.push(c); };
     LAB.shellWith = [ANX, OFF, P.byId['G-CE']]; // the lab's walls are also what the annex, the office and the corridor see
+    ANX.shellWith = [OFF]; // the leaf of the office door hangs in the annex: without it there is a hole in the wall of the office
     link(LAB, ANX, 33.3, 33.6, 1.75, 2.95, 0.12, 2.8); link(LAB, ANX, 33.3, 33.6, 3.65, 7.45, 1.85, 3.1);
     link(ANX, OFF, 34.64, 35.72, 7.6, 7.96, 0.12, 2.24, { kind: { value: 'door' }, look: { value: 'wood' }, ajar: { get: () => inLab() && (!doors.office || doors.office.k > 0.02) } });
     // Everything in the lab is only drawn when somebody can look through the glass door from near by; otherwise the room shell is enough.
@@ -629,8 +630,9 @@
   function hinged(o) { // {room, name, x, y, z, rot, w, h, turn, draw(g,w,h), k, onMove}
     const g = new THREE.Group(); o.draw(g, o.w, o.h); const leaf = new THREE.Group(); leaf.add(solidMesh(K.bake(g)));
     const f = SC.fixture({ name: o.name, x: o.x, y: o.y, z: o.z, rot: o.rot, obj: leaf, room: o.room, boxes: [[o.w, o.h, 0.05, o.w / 2, 0, 0]], tip: () => (f.open ? 'E: close' : 'E: open'), hit: (q, r, v) => SC.sound('knock', { at: [o.x, o.y + 1, o.z], vol: Math.min(1, v / 8) }),
-      use: () => { f.open = !f.open; if (f.stop) f.stop(); const a = f.k, b = f.open ? 1 : 0; SC.sound(f.open ? 'door' : 'doorclose', { at: [o.x, o.y + 1, o.z], look: 'glass' }); f.stop = SC.animate(0.55, (k) => f.set(a + (b - a) * k), () => { f.stop = null; }); } });
+      use: () => { f.open = !f.open; if (f.stop) f.stop(); const a = f.k, b = f.open ? 1 : 0; SC.sound(f.open ? 'door' : 'doorclose', { at: [o.x, o.y + 1, o.z], look: 'glass' }); let t = 0; const off = f.stop = SC.tick((dt) => { const was = f.k, t1 = Math.min(1, t + dt / 0.55); f.set(a + (b - a) * t1 * t1 * (3 - 2 * t1)); if (SC.doorStuck([f])) { f.set(was); return; } t = t1; if (t >= 1) { off(); if (f.stop === off) f.stop = null; } }); } }); // waits for somebody who stands in the doorway
     f.set = (k) => { f.k = k; f.rot = o.rot + o.turn * k; f.obj.rotation.y = f.rot * DEG; f.setBoxes([[o.w, o.h, 0.05, o.w / 2, 0, 0]]); };
+    f.isOpen = () => f.open; // with friends the state is sent, not only that it was used
     o.room.props.remove(leaf); o.room.arch.add(leaf); f.open = !!o.k; f.set(o.k || 0); return f;
   }
   const lever = (g, w, y, t) => [-1, 1].forEach((s) => { const m = ALU(); K.box(g, 0.036, 0.21, 0.008, w - 0.045, y - 0.16, s * (t / 2 + 0.004), m); K.box(g, 0.02, 0.02, 0.045, w - 0.045, y - 0.01, s * (t / 2 + 0.028), m); K.box(g, 0.13, 0.02, 0.018, w - 0.1, y - 0.01, s * (t / 2 + 0.055), m); });

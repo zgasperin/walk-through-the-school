@@ -113,8 +113,10 @@
     const at = [c.x, c.y0 + 1, c.z];
     if (c.locked) { SC.sound('knock', { at, n: 2 }); SC.say(c.lockText || 'Locked'); SC.emit('knock', c); return; }
     c.opened = !c.opened; if (c.stop) c.stop(); const k0 = c.k, k1 = c.opened ? 1 : 0; SC.sound(c.opened ? 'door' : 'doorclose', { at, look: c.look }); SC.emit('door', c);
-    let t = 0; const dur = c.look === 'blast' ? 1.8 : 0.55, off = SC.tick((dt) => { const was = c.k, t1 = Math.min(1, t + dt / dur); setDoor(c, k0 + (k1 - k0) * t1 * t1 * (3 - 2 * t1)); if (squeeze() > 0.06) { setDoor(c, was); return; } t = t1; if (t >= 1) { off(); c.stop = null; } }); c.stop = off;
+    let t = 0; const dur = c.look === 'blast' ? 1.8 : 0.55, off = SC.tick((dt) => { const was = c.k, t1 = Math.min(1, t + dt / dur); setDoor(c, k0 + (k1 - k0) * t1 * t1 * (3 - 2 * t1)); if (SC.doorStuck(c.leaves)) { setDoor(c, was); return; } t = t1; if (t >= 1) { off(); c.stop = null; } }); c.stop = off;
   }
+  // Somebody stands where the leaf goes: the player, or a friend (his place on this computer). The door waits, so nobody ends up inside a closed door.
+  SC.doorStuck = (leaves) => squeeze() > 0.06 || !!(SC.net && SC.net.players) && [...SC.net.players.values()].some((p) => leaves.some((f) => (f.cols || []).some((o) => { if (o.y + o.hy < p.pos.y + 0.3 || o.y - o.hy > p.pos.y + 1.5) return false; const dx = p.pos.x - o.x, dz = p.pos.z - o.z; return Math.abs(dx * o.c - dz * o.s) < o.hx + 0.14 && Math.abs(dx * o.s + dz * o.c) < o.hz + 0.14; })));
   SC.useDoor = useDoor; SC.setDoor = setDoor;
 
   /* ---------- physics near the player ---------- */
