@@ -32,7 +32,8 @@
           float m = max(dot(T, T), dot(B, B));
           if (m > 1e-24 && sfL >= 0.0) { vec2 k = (sfS.gb * 255.0 - 128.0) / 127.0 * sfB[int(sfL)]; normal = normalize(normal - (T * k.x + B * k.y) * inversesqrt(m)); } }`);
   }
-  /* The ruin after the secret button (js/mod/nuke.js): holes with glowing edges in walls and ceilings, everything dark and dusty. Only while it is
+  /* The ruin after the secret button (js/mod/nuke.js): broken plaster with burnt brick behind it, everything dark and dusty.
+     Walls stay closed, because the rooms behind them are not drawn; only glass, lamps and the ceilings under the roof get real holes. Only while it is
      needed: a shader that can leave out dots is slower. scRuin 0..1 = how broken. Materials with userData.whole (players, hands) stay whole. */
   let ruined = false, blots = null;
   const broken = (m) => !m.userData.whole && (m.userData.ruin || (ruined && !m.userData.fine));
@@ -42,25 +43,40 @@
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = at(g[0], x / n, y / n) * 0.55 + at(g[1], x / n, y / n) * 0.3 + at(g[2], x / n, y / n) * 0.15, o = (y * n + x) * 4; d[o] = d[o + 1] = d[o + 2] = Math.round(v * 255); d[o + 3] = 255; }
     blots = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); blots.wrapS = blots.wrapT = THREE.RepeatWrapping; blots.minFilter = blots.magFilter = THREE.LinearFilter; blots.needsUpdate = true; return blots;
   }
-  function ruinShader(s) {
-    s.uniforms.scBlot = { value: blotTex() };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float scRuin; uniform sampler2D scBlot;')
+  // 2: glass and lamps break, 1: walls (Mesher) show brick, 0: everything else is burnt black. A number for one shader, not three shaders: preparing them takes time
+  const ruinKind = (m) => (m.transparent || (m.emissive && m.emissiveIntensity > 0.2 && m.emissive.r + m.emissive.g + m.emissive.b > 0.3) ? 2 : m.userData.wall ? 1 : 0);
+  function ruinShader(s, kind) {
+    s.uniforms.scBlot = { value: blotTex() }; s.uniforms.scKind = { value: kind };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float scRuin, scKind; uniform sampler2D scBlot;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        vec3 rn = cross(dFdx(scW), dFdy(scW)); float rF = step(0.6 * length(rn), abs(rn.y)), rL = 9.0;
+        vec3 rn = cross(dFdx(scW), dFdy(scW)); float rF = step(0.6 * length(rn), abs(rn.y)), rL = 9.0, rH = 0.0;
         vec2 ru = mix(vec2(scW.x + scW.z, scW.y), scW.xz, rF);
         float rV = texture2D(scBlot, ru * 0.115 + scW.y * 0.013 * rF).r * 0.72 + texture2D(scBlot, ru * 0.47 + 0.3).r * 0.28;
         if (rF < 0.5 || cameraPosition.y < scW.y) rL = mix(1.05, 0.56 - 0.04 * rF, scRuin);
-        if (rV > rL) discard;`)
-      .replace(/(vec3 outgoingLight = [^;]*;)/, '$1\n outgoingLight = outgoingLight * mix(vec3(1.0), vec3(0.62, 0.5, 0.42) * (0.55 + 0.6 * rV), scRuin) + vec3(1.0, 0.3, 0.05) * smoothstep(rL - 0.03, rL, rV) * scRuin;');
+        if (rV > rL) { if (scKind > 1.5 || (scKind > 0.5 && rF > 0.5 && scW.y > 6.0)) discard; rH = 1.0; }`)
+      .replace(/(vec3 outgoingLight = [^;]*;)/, (q) => q + `
+        outgoingLight = outgoingLight * mix(vec3(1.0), vec3(0.62, 0.5, 0.42) * (0.55 + 0.6 * rV), scRuin);
+        float rS = texture2D(scBlot, ru * 0.31 + 0.6).r; vec2 rW = fwidth(ru); // these need the neighbouring dots, so not inside the if
+        if (rH > 0.5) {
+          vec3 rB = vec3(0.045, 0.038, 0.034) * (0.6 + rS);
+          if (scKind > 0.5) { if (rF < 0.5) { // brick
+            vec2 b = vec2(ru.x / 0.26, scW.y / 0.085); b.x += 0.5 * mod(floor(b.y), 2.0); vec2 w = vec2(rW.x / 0.26, rW.y / 0.085), e = fract(b); float far = clamp(1.6 - 2.5 * max(w.x, w.y), 0.0, 1.0), j = max(step(e.x, 0.05), step(e.y, 0.15)) * far, h = mix(0.5, fract(sin(dot(floor(b), vec2(12.99, 78.23))) * 4375.5), far);
+            rB = mix(vec3(0.3, 0.115, 0.065) * (0.55 + 0.75 * h), vec3(0.17, 0.15, 0.13), j) * (0.25 + 1.1 * rS);
+          } else { // concrete with its steel bars
+            vec2 b = scW.xz / 0.24, e = fract(b); float far = clamp(1.6 - 4.0 * max(rW.x, rW.y) / 0.24, 0.0, 1.0); rB = mix(vec3(0.15, 0.135, 0.12) * (0.4 + rS), vec3(0.16, 0.06, 0.03), max(step(e.x, 0.07), step(e.y, 0.07)) * far * 0.8);
+          } }
+          outgoingLight = rB * scLight() * mix(0.3, 1.0, smoothstep(rL, rL + 0.05, rV)); // in the shade of the edge
+        }
+        outgoingLight += vec3(1.0, 0.3, 0.05) * smoothstep(rL - 0.02, rL, rV) * (1.0 - smoothstep(rL, rL + 0.02, rV)) * scRuin;`);
   }
   SC.ruin = (on) => { if (ruined === on) return; ruined = on; const seen = new Set(); SC.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { if (m.userData && m.userData.sc && !m.userData.whole && !m.userData.ruin && !m.userData.fine && !seen.has(m)) { seen.add(m); m.needsUpdate = true; } }); }); };
   // The graphics card needs a moment for every new kind of material: SC.ruinWarm() prepares the next one (one for each kind the school uses now, broken
   // and whole), so that neither the bang nor the way back stops the picture. Returns false when all are ready. They are kept for the next time.
   let kinds = null; const ready = new Set();
   SC.ruinWarm = () => {
-    if (!kinds) { kinds = []; const P2 = SC.renderer.properties, seen = new Set(); SC.scene.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh || !o.material || o.userData.warm) return; [].concat(o.material).forEach((m) => { if (!m.userData.sc || m.userData.whole || m.userData.ruin) return; const p = P2 && P2.get(m).currentProgram; if (!p || seen.has(p.cacheKey) || ready.has(p.cacheKey)) return; seen.add(p.cacheKey); kinds.push([o, m, p.cacheKey, 'ruin'], [o, m, p.cacheKey, 'fine']); }); }); }
+    if (!kinds) { kinds = []; const P2 = SC.renderer.properties, seen = new Set(); SC.scene.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh || !o.material || o.userData.warm) return; [].concat(o.material).forEach((m) => { if (!m.userData.sc || m.userData.whole || m.userData.ruin) return; const p = P2 && P2.get(m).currentProgram; if (!p) return; const key = p.cacheKey; if (seen.has(key) || ready.has(key)) return; seen.add(key); kinds.push([o, m, key, 'ruin'], [o, m, key, 'fine']); }); }); }
     if (SC.warmed) SC.warmed.visible = false; const k = kinds.shift(); if (!k) { kinds = null; return false; }
-    const [o, m, key, how] = k, c = m.clone(); c.userData = m.userData.surf == null ? {} : { surf: m.userData.surf }; c.userData[how] = true; patch(c); ready.add(key);
+    const [o, m, key, how] = k, c = m.clone(); c.userData = m.userData.surf == null ? {} : { surf: m.userData.surf }; if (m.userData.wall) c.userData.wall = true; c.userData[how] = true; patch(c); ready.add(key);
     const w = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, c, 1) : new THREE.Mesh(o.geometry, c); if (o.isInstancedMesh && o.instanceColor) w.setColorAt(0, new THREE.Color(1, 1, 1)); w.userData.warm = true; w.frustumCulled = false; w.matrixAutoUpdate = false; w.matrix.makeScale(0, 0, 0); w.matrixWorld.copy(w.matrix); SC.scene.add(w); SC.warmed = w; return true;
   };
   function patch(m) {
@@ -83,7 +99,7 @@
             return texture2D(scL, vec2(g.x / ${NX}.0, (g.y + l * ${NZ}.0) / ${NZ * 3}.0)).rgb * 2.0 * scGain; }`)
         .replace(/vec3 outgoingLight = ([^;]*?)\s*\+\s*totalEmissiveRadiance;/, 'vec3 outgoingLight = ($1) * scLight() + totalEmissiveRadiance;');
       if (sf) { surfShader(s); s.fragmentShader = s.fragmentShader.replace(/(vec3 outgoingLight = [^;]*;)/, '$1\n{ float h = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (h > 0.6) outgoingLight *= (0.6 + 0.4 * (1.0 - exp((0.6 - h) / 0.4))) / h; }'); } // bright whites keep their detail
-      if (broken(m)) ruinShader(s);
+      if (broken(m)) ruinShader(s, ruinKind(m));
     };
     m.customProgramCacheKey = () => (sf ? 'sc-sf' : 'sc') + (broken(m) ? '-ruin' : '');
     return m;
@@ -120,7 +136,7 @@
   function setCell(l, i, j, r, g, b) { const k = cell(l, i, j); light[k] = clamp(r * 128, 0, 255); light[k + 1] = clamp(g * 128, 0, 255); light[k + 2] = clamp(b * 128, 0, 255); }
   function bakeRoom(r) {
     const i0 = Math.max(0, Math.floor((r.x0 - LX) / G)), i1 = Math.min(NX - 1, Math.ceil((r.x1 - LX) / G)), j0 = Math.max(0, Math.floor((r.z0 - LZ) / G)), j1 = Math.min(NZ - 1, Math.ceil((r.z1 - LZ) / G));
-    const lv = [LI[r.L]]; if (r.y + r.h > P.LEVEL.G + 1 && r.L === 'B') lv.push(1); if (r.y + r.h > P.LEVEL.F + 1 && r.L !== 'F') lv.push(2);
+    const lv = [LI[r.L]]; if (r.y + r.h > P.LEVEL.G + 1 && r.L === 'B' && !r.secret) lv.push(1); if (r.y + r.h > P.LEVEL.F + 1 && r.L !== 'F') lv.push(2);
     const on = r.lit !== false, tint = r.tint || [1, 0.985, 0.95], sun = U.scSun.value, reach = r.h > 5 ? 9 : r.kind === 'corridor' ? 2.6 : 3.4;
     const wins = r.windows || [];
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -187,6 +203,7 @@
   };
   SC.wallStyle = (name, draw) => { WALLS[name] = draw; }; // modules may add styles before the world is built
   const wallMat = (s) => skin(K.mat('#ffffff', { map: T('w:' + s, 1024, 768, WALLS[s] || WALLS.plain), rough: 0.75 }), s === 'wctile' ? 'gloss' : 'paint');
+  SC.wallMat = wallMat;
   const FLOORS = {
     vinyl: [2, '#b9ab93', 0.32, (g, W, H) => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); const r = SC.rng(3); for (let i = 0; i < 1500; i++) { g.fillStyle = ['rgba(70,55,35,.055)', 'rgba(255,255,255,.16)', 'rgba(95,80,60,.05)'][i % 3]; g.fillRect(r() * W, r() * H, 1 + r() * 1.6, 12 + r() * 60); } }],
     marble: [2, '#55565a', 0.25, (g, W, H) => { g.fillStyle = '#e8e8ea'; g.fillRect(0, 0, W, H); const r = SC.rng(8); for (let i = 0; i < 90; i++) { g.strokeStyle = r() < 0.5 ? 'rgba(255,255,255,.55)' : 'rgba(40,40,46,.35)'; g.lineWidth = 0.6 + r() * 2.4; let x = r() * W, y = r() * H; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (r() - 0.35) * 90; y += (r() - 0.4) * 70; g.lineTo(x, y); } g.stroke(); } g.strokeStyle = 'rgba(20,20,22,.5)'; g.lineWidth = 2; for (let i = 0; i <= 4; i++) { g.strokeRect(i * W / 4, 0, 0.1, H); g.strokeRect(0, i * H / 4, W, 0.1); } }],
@@ -227,7 +244,7 @@
     [a, b, c, d].forEach((v, k) => { q.p.push(v[0], v[1], v[2]); q.n.push(n[0], n[1], n[2]); q.t.push(uv ? uv[k][0] : 0, uv ? uv[k][1] : 0); });
     if (s >= 0) q.i.push(o, o + 1, o + 2, o, o + 2, o + 3); else q.i.push(o, o + 2, o + 1, o, o + 3, o + 2);
   };
-  Mesher.prototype.build = function () { const g = new THREE.Group(); this.by.forEach((q, m) => { const b = new THREE.BufferGeometry(), pic = m.map && m.map.image; if (pic && pic.width === 1024 && pic.height === 768) m = skin(m, 'paint'); /* wall pictures of other modules */ if (m.userData.sfM) b.setAttribute('sfU', new THREE.BufferAttribute(skinUV(q, m), 3)); b.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(q.n, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(q.t, 2)); b.setIndex(q.i); const me = new THREE.Mesh(b, m); me.matrixAutoUpdate = false; g.add(me); }); return g; };
+  Mesher.prototype.build = function () { const g = new THREE.Group(); this.by.forEach((q, m) => { const b = new THREE.BufferGeometry(), pic = m.map && m.map.image; if (pic && pic.width === 1024 && pic.height === 768) m = skin(m, 'paint'); /* wall pictures of other modules */ m.userData.wall = true; if (m.userData.sfM) b.setAttribute('sfU', new THREE.BufferAttribute(skinUV(q, m), 3)); b.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(q.n, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(q.t, 2)); b.setIndex(q.i); const me = new THREE.Mesh(b, m); me.matrixAutoUpdate = false; g.add(me); }); return g; };
   SC.Mesher = Mesher;
 
   /* ---------- rooms ---------- */
@@ -332,7 +349,7 @@
     const B = (u0, u1, y0, y1, th, mm) => (al ? K.box(g, u1 - u0, y1 - y0, th, (u0 + u1) / 2, y0, c, mm) : K.box(g, th, y1 - y0, u1 - u0, c, y0, (u0 + u1) / 2, mm));
     B(a, b, w.y0, w.y0 + k, t, m); B(a, b, w.y1 - k, w.y1, t, m); B(a, a + k, w.y0, w.y1, t, m); B(b - k, b, w.y0, w.y1, t, m);
     const n = Math.max(1, Math.round((b - a) / (o.mull || 1.6))); for (let i = 1; i < n; i++) { const u = a + (b - a) * i / n; B(u - k / 2, u + k / 2, w.y0, w.y1, t, m); }
-    B(a, b, w.y0, w.y1, 0.012, o.pane || glassMat());
+    for (let i = 0; i < n; i++) B(a + (b - a) * i / n, a + (b - a) * (i + 1) / n, w.y0, w.y1, 0.012, o.pane || glassMat()); // one pane per field: js/mod/glass.js breaks them one by one
     const baked = K.bake(g); baked.children.forEach((q) => { q.castShadow = false; }); parent.add(baked);
     const s = al ? SC.solid(a, w.y0, c - 0.03, b, w.y1, c + 0.03, { glass: true }) : SC.solid(c - 0.03, w.y0, a, c + 0.03, w.y1, b, { glass: true });
     return { group: baked, solid: s };
@@ -479,7 +496,7 @@
   }
 
   /* ---------- which rooms can be seen ---------- */
-  const seeThrough = (c) => c.kind !== 'door' || c.seen || c.ajar || /glass|fire|exit|mesh/.test(c.look);
+  const seeThrough = (c) => !c.shut && (c.kind !== 'door' || c.seen || c.ajar || /glass|fire|exit|mesh/.test(c.look)); // shut: a secret door (js/mod/secret.js)
   const within = (c, x, z) => !c.lift && x > c.x0 - 0.06 && x < c.x1 + 0.06 && z > c.z0 - 0.06 && z < c.z1 + 0.06; // in the doorway of a closed door both sides are drawn
   let shown = new Set(); SC.visible = shown;
   SC.updateVisible = function (from, x, z) {

@@ -195,8 +195,58 @@
     const g = m.cx; g.strokeStyle = g.fillStyle = '#000'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(d.x == null ? x * 120 - 0.1 : d.x * 120, d.x == null ? y * 192 : d.y * 192); g.lineTo(x * 120, y * 192); g.stroke(); d.x = x; d.y = y; m.drawn = true; m.mask.needsUpdate = true;
   }
 
+  /* ---------- using them: a cartoon, nothing is shown but a thin stream, sounds and what lies in the bowl ----------
+     Urinal, or toilet with lid and seat up: E, then aim with the view, walk away to stop. Toilet with the seat down: sit down and wait.
+     q.pee (0, 1) and q.poo (0 to 3) lie in the bowl until somebody flushes; friends see the same ('bowl' in friends.sync). */
+  const PEE = [0.96, 0.83, 0.3], SMELL = [0.62, 0.78, 0.42], v3 = new THREE.Vector3(); let busy = null;
+  const plop = (T) => { SC.sound('raspberry', { at: T, vol: 0.7 }); SC.after(0.4, () => { SC.sound('plop', { at: T, vol: 0.9 }); splash([T[0], T[1] - 0.12, T[2]], 6, 0.5, T[1] - 0.16); for (let i = 0; i < 3; i++) puff([T[0] + rnd(-0.1, 0.1), T[1] + 0.06, T[2] + rnd(-0.1, 0.1)], [rnd(-0.05, 0.05), rnd(0.12, 0.25), rnd(-0.05, 0.05)], rnd(2, 3.2), rnd(0.14, 0.24), 0, SMELL, 0.3, 0); }); };
+  const heard = (q, at) => { if (SC.time - (q.heard || -9) < 5) return; q.heard = SC.time; [0, 1.2, 2.4].forEach((t) => SC.after(t, () => SC.sound('water', { at, vol: 0.25, rate: 1.5 }))); }; // a friend
+  function pee(s, q, wall) {
+    if (busy) { SC.say('Not finished yet. Walk away to stop.'); return; } const p = SC.player, a = s.F(p.pos.x, p.pos.z), b = s.Q.F(p.pos.x, p.pos.z);
+    if (wall ? Math.hypot(a[0] - q.u, a[1] - (s.S - 0.4)) > 0.6 : Math.hypot(b[0] - q.u, b[1] - (s.D - 0.65)) > 0.6) { SC.say('Step a little closer.'); return; }
+    busy = { s, q, wall, t: 0, len: rnd(4.5, 6), x: p.pos.x, z: p.pos.z, hit: 0, miss: 0 }; SC.say('Look around to aim.');
+  }
+  function sitDown(s, q, T, yaw) {
+    if (busy) { hum(busy, 'pee', false); busy = null; } SC.sit(T[0], s.R.y0 + 1.17, T[2], yaw);
+    if (!q.lid) { SC.say('A good place to think. Open the lid first if you have to go.'); return; } if (q.poo >= 3) { SC.say('Somebody forgot to flush!'); return; }
+    busy = { s, q, T, seat: SC.player.seat, t: 0, n: 0 }; SC.say('Nnngh...');
+  }
+  function stepBusy(dt) {
+    const g = busy; if (!g) return; const p = SC.player, { s, q } = g; g.t += dt;
+    if (g.seat) {
+      if (p.seat !== g.seat) { busy = null; if (g.n) SC.say('Do not forget to flush.'); return; }
+      if (g.t < 1.6 + g.n * 1.7) return; g.n++; plop(g.T); SC.after(0.4, () => { q.poo = Math.min(3, q.poo + 1); }); if (g.n >= 3) { busy = null; SC.after(1.2, () => SC.say('Phew, much better! The paper is on the wall. Do not forget to flush.', 5)); } return;
+    }
+    const stop = () => { hum(g, 'pee', false); busy = null; };
+    if (p.seat || Math.hypot(p.pos.x - g.x, p.pos.z - g.z) > 0.4 || SC.fight && SC.fight.down || p.room !== s.R.r) { stop(); return; }
+    if (g.t > g.len) { stop(); SC.say(g.miss > g.hit ? 'Ahh. The cleaner will not be happy about the floor.' : g.wall ? 'Ahh, much better. Wash your hands!' : 'Ahh, much better. Do not forget to flush.', 4); return; }
+    if (g.t < 0.3) return;
+    // where he looks: the wall of the urinal, the bowl or the floor
+    const c = SC.camera.position, d = v3.set(0, 0, -1).applyQuaternion(SC.camera.quaternion), y0 = s.R.y0, sin = Math.sin(p.yaw), cos = Math.cos(p.yaw), o = [p.pos.x + sin * 0.03, p.pos.y + 0.84, p.pos.z + cos * 0.03];
+    const at = (t) => [c.x + d.x * t, c.y + d.y * t, c.z + d.z * t]; let to = null, ok = false;
+    if (g.wall) { const a = s.F(c.x, c.z), b = s.F(c.x + d.x, c.z + d.z), t = (s.S - 0.11 - a[1]) / (b[1] - a[1]); if (b[1] - a[1] > 0.05 && t > 0) { const h = at(t), f = s.F(h[0], h[2]); if (h[1] > y0 + 0.04) { h[1] = Math.min(h[1], y0 + 1.0); to = h; ok = Math.abs(f[0] - q.u) < 0.18 && h[1] > y0 + 0.42; } } }
+    else if (d.y < -0.05) { const h = at((y0 + 0.36 - c.y) / d.y), f = s.Q.F(h[0], h[2]); if (Math.abs(f[0] - q.u) < 0.14 && f[1] > s.D - 0.46 && f[1] < s.D - 0.06) { to = h; to[1] = y0 + 0.28; ok = true; } }
+    if (!to) { to = d.y < -0.05 ? at((y0 + 0.01 - c.y) / d.y) : [o[0] - sin * 9, y0 + 0.01, o[2] - cos * 9]; }
+    const dx = to[0] - o[0], dz = to[2] - o[2], l = Math.hypot(dx, dz); if (l > 1.15) { ok = false; to = [o[0] + dx / l * 1.15, y0 + 0.01, o[2] + dz / l * 1.15]; }
+    const T = 0.2 + 0.12 * Math.min(l, 1.15), v = [(to[0] - o[0]) / T, (to[1] - o[1]) / T + 4.9 * T, (to[2] - o[2]) / T], thin = clamp((g.len - g.t) / 0.8, 0.25, 1); g.add = (g.add || 0) + dt * 170 * thin;
+    for (; g.add >= 1; g.add--) { const e = Math.random() * dt, j = () => rnd(-0.05, 0.05); puff([o[0] + v[0] * e, o[1] + v[1] * e, o[2] + v[2] * e], [v[0] + j(), v[1] + j(), v[2] + j()], T, rnd(0.011, 0.017), 2, PEE, 0.85, -9.8); if (Math.random() < 0.16) puff([to[0], to[1] + 0.01, to[2]], [rnd(-0.35, 0.35) - v[0] * 0.05, rnd(0.3, 0.8), rnd(-0.35, 0.35) - v[2] * 0.05], 0.28, 0.008, 2, PEE, 0.7, -9.8, y0); }
+    if (ok) { g.hit += dt; if (!g.wall && g.hit > 1) q.pee = 1; if (!g.wall && g.hit > 1.6 && !g.sent) { g.sent = true; SC.emit('peed', { room: s.R.r.id, i: q.i }); } } else { g.miss += dt; if (g.miss > 0.7 && !g.told) { g.told = true; SC.say('You are missing!'); } }
+    hum(g, 'pee', true, 'water', { at: to, vol: ok ? 0.32 : 0.2, rate: g.wall ? 1.7 : 1.25, every: 0.9, move: true }, dt);
+  }
+  // what lies in the bowl; made when it is needed for the first time
+  function showBowl(s, q, dt) {
+    if (!q.pee && !q.poo && !q.mess) return;
+    if (!q.mess) {
+      const g = (q.mess = new THREE.Group()), y = new THREE.Mesh(cached('wc:peeD', () => new THREE.CircleGeometry(1, 24).rotateX(-PI / 2)), cached('wc:peeM', () => SC.patch(new THREE.MeshStandardMaterial({ color: new THREE.Color('#e8c52a').convertSRGBToLinear(), transparent: true, opacity: 0.6, roughness: 0.1, depthWrite: false })))); y.scale.set(0.085, 1, 0.105); y.position.y = 0.006; y.renderOrder = 1; q.yel = y;
+      q.pile = new THREE.Group(); const m = K.mat('#6b4423', { rough: 0.55 }); [[0.044, 0.012], [0.033, 0.037], [0.02, 0.059]].forEach(([r, h], i) => { const b = new THREE.Mesh(cached('wc:poo', () => new THREE.SphereGeometry(1, 16, 10)), m); b.scale.set(r, r * 0.5, r); b.position.set(i === 1 ? 0.004 : 0, h, i === 2 ? 0.004 : 0); q.pile.add(b); }); g.add(y, q.pile); g.position.set(q.u, 0.268, s.D - 0.262); s.frQ.add(g); q.vy = q.vp = 0;
+    }
+    if (q.pee) q.vy = 1; else q.vy = Math.max(0, q.vy - dt / 1.6); if (q.poo) q.vp = 1; else q.vp = Math.max(0, q.vp - dt / 1.8);
+    q.mess.visible = q.vy > 0 || q.vp > 0; q.yel.visible = q.vy > 0; q.yel.scale.set(0.085 * q.vy, 1, 0.105 * q.vy); q.pile.visible = q.vp > 0; q.pile.scale.setScalar(Math.max(0.01, q.vp)); if (!q.poo && q.vp > 0) { q.pile.rotation.y += dt * 9; q.pile.position.y = (q.vp - 1) * 0.04; } else { q.pile.position.y = 0; q.pile.children.forEach((b, i) => { b.visible = i < q.poo; }); }
+  }
+
   /* ---------- the generator ---------- */
   const states = []; SC.wc = states; // SC.wc is there for tests
+  Object.defineProperty(SC, 'wcBusy', { get: () => busy });
   const DW = 0.62, DH = 1.85, LIFT = 0.15, TOP = 2.0, LG = 0.1, BINS = 14;
   const REPLY = ['\u201cOccupied!\u201d says a small voice.', '\u201cOne moment, I am on the last page.\u201d'];
   function build(R) {
@@ -269,7 +319,7 @@
     const still = pack(g); K.bake(lg).children.slice().forEach((m) => still.add(m)); R.add(still, ox, 0, oz, A);
 
     /* moving parts: many of the same in one mesh */
-    const fr = R.add(new THREE.Group(), ox, 0, oz, A), inst = (geo, mat, k) => { const m = new THREE.InstancedMesh(geo, SC.patch(mat), k); m.frustumCulled = false; for (let i = 0; i < k; i++) m.setMatrixAt(i, mtx(0, -9, 0, 0, 0, 0, 0, 0, 0)); fr.add(m); return m; }; s.fr = fr; const frQ = Q.group(fr), frE = E.group(fr);
+    const fr = R.add(new THREE.Group(), ox, 0, oz, A), inst = (geo, mat, k) => { const m = new THREE.InstancedMesh(geo, SC.patch(mat), k); m.frustumCulled = false; for (let i = 0; i < k; i++) m.setMatrixAt(i, mtx(0, -9, 0, 0, 0, 0, 0, 0, 0)); fr.add(m); return m; }; s.fr = fr; const frQ = Q.group(fr), frE = E.group(fr); s.frQ = frQ;
     const leaf = cached('leaf', () => { const t = new THREE.Group(), w = DW - 0.012; K.box(t, w, DH, 0.024, w / 2, 0, 0, C.beige()); [[0.003, 0.007], [w - 0.003, 0.007]].forEach(([x, k]) => K.box(t, k, DH, 0.028, x, 0, 0, C.black())); [0.004, DH - 0.004].forEach((y) => K.box(t, w, 0.007, 0.028, w / 2, y - 0.0035, 0, C.black())); [0.25, 1.55].forEach((y) => K.cyl(t, 0.011, 0.09, 0, y, 0, C.grey(), { seg: 8 })); [-1, 1].forEach((q) => { K.cyl(t, 0.034, 0.008, w - 0.065, 0.92, q * 0.016, C.grey(), { axis: 'z', seg: 14 }); K.cyl(t, 0.01, 0.03, w - 0.065, 0.84, q * 0.025, C.grey(), { axis: 'z', seg: 8 }); K.sphere(t, 0.02, w - 0.065, 0.84, q * 0.045, C.grey()); }); K.box(t, 0.012, 0.045, 0.016, w - 0.065, 0.9, 0.028, C.grey()); K.cyl(t, 0.007, 0.05, w / 2, 1.6, 0.035, C.grey(), { axis: 'z', seg: 8 }); return pack(t, true).children[0]; });
     const I = (s.I = { door: inst(leaf.geometry, leaf.material, n), sign: inst(cached('sign', () => { const q = new THREE.CylinderGeometry(0.022, 0.022, 0.0415, 14); q.rotateX(PI / 2); return q; }), cached('signM', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })), n),
       seat: inst(G.seat(), wh, n), lid: inst(G.lid(), wh, n), swirl: inst(G.disc(), cached('swirlM', () => new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.85, roughness: 0.08, depthWrite: false, color: 0xcfe4ea, map: K.canvasTex('wc:swirl', 128, 128, (q, w) => { q.fillStyle = '#d5e8ee'; q.fillRect(0, 0, w, w); q.translate(w / 2, w / 2); q.lineWidth = 3; for (let k = 0; k < 5; k++) { q.rotate(2 * PI / 5); q.strokeStyle = k % 2 ? 'rgba(255,255,255,.9)' : 'rgba(110,160,180,.45)'; q.beginPath(); for (let j = 0; j < 30; j++) { const a = j * 0.13, e = 4 + j * 2; q.lineTo(Math.cos(a) * e, Math.sin(a) * e); } q.stroke(); } }) })), n),
@@ -284,7 +334,7 @@
 
     /* cubicles */
     for (let i = 0; i < n; i++) {
-      const u = (i + 0.5) * cw, hu = u - DW / 2 + 0.006, q = { i, u, k: 0, open: false, lock: false, knock: 0, lid: 0, a: 0, b: 0, fl: 0, rot: 0, len: 0, busy: false }; s.wc.push(q);
+      const u = (i + 0.5) * cw, hu = u - DW / 2 + 0.006, q = { i, u, k: 0, open: false, lock: false, knock: 0, lid: 0, a: 0, b: 0, fl: 0, rot: 0, len: 0, busy: false, pee: 0, poo: 0 }; s.wc.push(q);
       const place = () => { I.door.setMatrixAt(i, mtx(hu, LIFT, FV, 0, -q.k * 88 * DEG)); I.door.instanceMatrix.needsUpdate = true; M5.copy(M4); I.sign.setMatrixAt(i, M5.multiply(mtx(DW - 0.012 - 0.065, 0.985, 0))); I.sign.instanceMatrix.needsUpdate = true; if (q.msg) { q.msg.position.set(hu, LIFT, FV); q.msg.rotation.y = -q.k * 88 * DEG; } };
       const sign = () => { I.sign.setColorAt(i, tint.set(q.lock ? 0xc81e1e : 0x2d9d4a).convertSRGBToLinear()); I.sign.instanceColor.needsUpdate = true; };
       const inside = () => { const p = Q.F(SC.player.pos.x, SC.player.pos.z); return p[1] > FV && Math.abs(p[0] - u) < cw / 2; }, box = [[DW - 0.012, DH, 0.028, (DW - 0.012) / 2, 0, 0]], P = Q.W(u, 1, FV);
@@ -305,16 +355,18 @@
 
       const setLid = () => { I.lid.setMatrixAt(i, mtx(u, 0.408, D - 0.018, 0, PI).multiply(new THREE.Matrix4().makeRotationX(-q.a * 97 * DEG))); I.seat.setMatrixAt(i, mtx(u, 0.408, D - 0.018, 0, PI).multiply(new THREE.Matrix4().makeRotationX(-q.b * 93 * DEG))); I.lid.instanceMatrix.needsUpdate = I.seat.instanceMatrix.needsUpdate = true; };
       const T = Q.W(u, 0.42, D - 0.25), low = [0.36, 0.445, 0.47, 0, 0, 0.24];
-      q.seat = Q.fix({ name: 'Toilet', boxes: [low], tip: (f, a) => (a && a.local && a.local.y < 0.36 && a.local.z > 0.4 ? 'E: sit down' : ['E: lift the lid', 'E: lift the seat', 'E: close it'][q.lid]),
-        use: (f, h) => { if (h && h.local && h.local.y < 0.36 && h.local.z > 0.4) { SC.sit(T[0], R.y0 + 1.17, T[2], -(180 - (Q.A + 180)) * DEG); SC.say('A good place to think'); return; } q.lid = (q.lid + 1) % 3; const a0 = q.a, b0 = q.b, a1 = q.lid ? 1 : 0, b1 = q.lid === 2 ? 1 : 0; f.setBoxes(q.lid ? [low, [0.36, 0.42, 0.05, 0, 0.445, 0.03]] : [low]); if (q.lid) SC.sound('plastic', { at: T, vol: 0.3 }); SC.animate(q.lid ? 0.4 : 0.5, (k) => { k = q.lid ? k : k * k; q.a = a0 + (a1 - a0) * k; q.b = b0 + (b1 - b0) * k; setLid(); }, () => { if (!q.lid) SC.sound('plastic', { at: T, vol: 0.9 }); }); },
+      const aim = (h) => { const l = h && h.local, bowl = l && l.y < 0.47; return bowl && q.lid === 2 ? 'pee' : bowl && (q.lid === 1 || (l.y < 0.36 && l.z > 0.4)) ? 'sit' : ''; }; // on the bowl or on the lid
+      q.seat = Q.fix({ name: 'Toilet', boxes: [low], tip: (f, a) => ({ pee: busy ? 'walk away to stop' : 'E: pee', sit: 'E: sit down' })[aim(a)] || ['E: lift the lid', 'E: lift the seat', 'E: close it'][q.lid],
+        use: (f, h) => { const w = aim(h); if (w) { if (SC.remoteUse) { if (w === 'pee') heard(q, T); } else if (w === 'pee') pee(s, q, false); else sitDown(s, q, T, -(180 - (Q.A + 180)) * DEG); return; } q.lid = (q.lid + 1) % 3; const a0 = q.a, b0 = q.b, a1 = q.lid ? 1 : 0, b1 = q.lid === 2 ? 1 : 0; f.setBoxes(q.lid ? [low, [0.36, 0.42, 0.05, 0, 0.445, 0.03]] : [low]); if (q.lid) SC.sound('plastic', { at: T, vol: 0.3 }); SC.animate(q.lid ? 0.4 : 0.5, (k) => { k = q.lid ? k : k * k; q.a = a0 + (a1 - a0) * k; q.b = b0 + (b1 - b0) * k; setLid(); }, () => { if (!q.lid) SC.sound('plastic', { at: T, vol: 0.9 }); }); },
         hit: (f, rec, v) => { if (q.lid && rec.y > R.y0 + 0.3) { splash([T[0], T[1] - 0.05, T[2]], 14, 1.4, R.y0); SC.sound('water', { at: T, vol: 0.5 }); } else SC.sound('plastic', { at: T, vol: clamp(v / 8, 0.1, 0.8) }); } }, u, 0, D, 180);
+      if (SC.friends && SC.friends.sync) SC.friends.sync('bowl:' + q.seat.nid, () => [q.pee, q.poo], (v, from, reset) => { if (!Array.isArray(v) || v.length !== 2 || !(v[0] === 0 || v[0] === 1) || !(Number.isInteger(v[1]) && v[1] >= 0 && v[1] <= 3)) return false; if (v[1] === q.poo + 1 && !reset) plop(T); q.pee = v[0]; q.poo = v[1]; return true; }, () => T);
       q.flush = Q.fix({ name: 'Flush', pick: [0.25, 0.17, 0.05, 0, 0, 0.02], solid: false, tip: 'E: flush', use: () => flush(q) }, u, 0.935, D, 180);
       const H = Q.W(hu + DW, 0.76, D - 0.66), setStrip = () => { const uu = (i + 1) * cw - 0.013 - 0.065 - 0.052, a = Math.min(q.len, 0.745), b = q.len - a; I.strip.setMatrixAt(i * 2, mtx(uu, 0.76, D - 0.66, 0, 0, 0, 0.002, Math.max(a, 0.05), 0.098)); I.strip.setMatrixAt(i * 2 + 1, b > 0.01 ? mtx(uu - b / 2, 0.016, D - 0.66, 0, 0, 0, b, 0.004, 0.098) : mtx(0, -9, 0, 0, 0, 0, 0, 0, 0)); I.strip.instanceMatrix.needsUpdate = true; };
       q.roll = Q.fix({ name: 'Toilet paper', pick: [0.15, 0.16, 0.13, 0, 0, 0.065], solid: false, tip: () => (q.len > 1.05 ? 'E: tear it off' : 'E: unroll'),
         use: () => { SC.sound('paper', { at: H }); if (q.len > 1.05) { q.len = 0; setStrip(); const p = Q.W((i + 1) * cw - 0.2, 0.55, D - 0.72); SC.spawn('wc_towel', p[0], p[1], p[2], { colors: { main: '#f7f6f2' }, name: 'Piece of paper' }, [0, 0.4, 0]); SC.say('Rrrip'); return; } const l = q.len; SC.animate(0.45, (k) => { q.len = l + 0.28 * k; setStrip(); }); } }, (i + 1) * cw - 0.013, 0.69, D - 0.66, 270);
       setLid(); setStrip(); Q.loose('wc_brush', u + 0.34, 0.013, D - 0.09, 0); if (i % 2 === 0) Q.loose('wc_roll', u - 0.3, 1.172, D + 0.05, 0);
     }
-    function flush(q) { if (q.fl > 0) return; q.fl = 3.6; const p = Q.W(q.u, 0.4, D - 0.26); SC.sound('flush', { at: p }); }
+    function flush(q) { q.pee = q.poo = 0; if (q.fl > 0) return; q.fl = 3.6; const p = Q.W(q.u, 0.4, D - 0.26); SC.sound('flush', { at: p }); }
     s.flush = flush;
 
     /* basins, taps, mirrors, soap */
@@ -333,7 +385,7 @@
     s.paper = E.fix({ name: 'Paper towels', pick: [0.27, 0.42, 0.12, 0, 0, 0.06], tip: 'E: pull one', use: () => { const p = E.W(up, 1.02, 0.17), d = E.W(up + rnd(-0.3, 0.3), 0, 1); SC.sound('paper', { at: p }); while (s.towels.length >= BINS) SC.remove(s.towels.shift()); s.towels.push(SC.spawn('wc_towel', p[0], p[1], p[2], {}, [(d[0] - p[0]) * 0.8, 0.5, (d[2] - p[2]) * 0.8])); } }, up, 1.13, 0);
 
     /* urinals, radiator, window */
-    s.ur.forEach((q, i) => { const p = M.W(q.u, 0.95, S - 0.12); q.go = () => { if (q.run > 0) return; q.run = 2; SC.sound('water', { at: p, vol: 0.6 }); }; q.f = M.fix({ name: 'Urinal', boxes: [[0.35, 0.3, 0.32, 0, 0.36, 0.16], [0.35, 0.34, 0.08, 0, 0.66, 0.04]], pick: [0.1, 0.14, 0.04, 0, 1.135, 0.015], tip: 'E: wave at the sensor', use: () => { s.led(i, true); SC.sound('beep', { at: p, vol: 0.2 }); q.go(); } }, q.u, 0, S, 180); });
+    s.ur.forEach((q, i) => { const p = M.W(q.u, 0.95, S - 0.12); q.go = () => { if (q.run > 0) return; q.run = 2; SC.sound('water', { at: p, vol: 0.6 }); }; q.f = M.fix({ name: 'Urinal', boxes: [[0.35, 0.3, 0.32, 0, 0.36, 0.16], [0.35, 0.34, 0.08, 0, 0.66, 0.04]], pick: [0.1, 0.14, 0.04, 0, 1.135, 0.015], tip: (f, a) => (a && a.local && a.local.y > 1.1 ? 'E: wave at the sensor' : busy ? 'walk away to stop' : 'E: pee'), use: (f, h) => { if (h && h.local && h.local.y > 1.1) { s.led(i, true); SC.sound('beep', { at: p, vol: 0.2 }); q.go(); } else if (SC.remoteUse) { heard(q, p); SC.after(5, () => q.go()); } else pee(s, q, true); } }, q.u, 0, S, 180); });
     s.rad = M.fix({ name: 'Radiator', boxes: [], pick: [rw, 0.62, 0.03, 0, 0, 0.12], tip: 'E: knock on it', use: () => { SC.sound('metal', { at: M.W(rv, 0.5, S - 0.1), vol: 0.6 }); SC.say('Clong. Nice and warm.'); for (let i = 0; i < 8; i++) puff(M.W(rv + rnd(-0.28, 0.28), 0.8, S - 0.1), [0, rnd(0.2, 0.4), 0], 2, 0.16, 0, STEAM, 0.12, 0); } }, rv, 0.15, S, 180);
     const sash = new THREE.Group(), sg = new THREE.Group(), sw = wW / 2 - 0.04, sh = wH - 0.08; [[0, 0.045], [sh - 0.045, 0.045]].forEach(([y, h]) => K.box(sg, sw, h, 0.035, 0, y, 0, wh)); [-1, 1].forEach((q) => K.box(sg, 0.045, sh, 0.035, q * (sw / 2 - 0.0225), 0, 0, wh)); K.box(sg, 0.02, 0.09, 0.03, 0, sh - 0.06, 0.03, ch); K.box(sg, sw - 0.08, sh - 0.08, 0.008, 0, 0.04, 0, sky); pack(sg, true).children.slice().forEach((m) => sash.add(m)); const hold = new THREE.Group(); hold.add(sash);
     s.win = M.fix({ name: 'Window', obj: hold, boxes: [], pick: [sw, sh + 0.05, 0.08, 0, 0, 0.02], tip: () => (s.wo ? 'E: close' : 'E: tilt open'), use: () => { s.wo = !s.wo; const a = sash.rotation.x, b = s.wo ? 0.3 : 0; SC.sound('click', { at: M.W(wv, 2.4, S) }); if (s.wo) SC.after(0.5, () => SC.sound('whistle', { at: M.W(wv, 2.4, S), vol: 0.12 })); SC.animate(0.5, (k) => { sash.rotation.x = a + (b - a) * k; }); } }, wv + wW / 4, w0 + 0.04, S - 0.04, 180);
@@ -352,7 +404,7 @@
     const here = p.room === s.R.r, sp = Math.hypot(p.vel.x, p.vel.z);
     // flushing
     s.wc.forEach((q) => {
-      if (q.fl <= 0 && q.still) return; q.fl = Math.max(0, q.fl - dt); const k = q.fl > 0 ? Math.sin(clamp((3.6 - q.fl) / 3.6, 0, 1) * PI) : 0; q.rot += dt * k * 15; const e = 0.075 + k * 0.03; q.still = q.fl <= 0;
+      showBowl(s, q, dt); if (q.fl <= 0 && q.still) return; q.fl = Math.max(0, q.fl - dt); const k = q.fl > 0 ? Math.sin(clamp((3.6 - q.fl) / 3.6, 0, 1) * PI) : 0; q.rot += dt * k * 15; const e = 0.075 + k * 0.03; q.still = q.fl <= 0;
       I.swirl.setMatrixAt(q.i, mtx(q.u, 0.262 + k * 0.05, s.D - 0.262, 0, -q.rot, 0, e, 1, e * 1.25)); I.swirl.instanceMatrix.needsUpdate = true;
       if (k > 0.25 && Math.random() < dt * 50) { const a = q.rot + rnd(0, 1), w = s.Q.W(q.u + Math.cos(a) * 0.1, 0.385, s.D - 0.27 + Math.sin(a) * 0.12); puff(w, [rnd(-0.1, 0.1), -0.3, rnd(-0.1, 0.1)], 0.18, 0.014, 2, WATER, 0.7, -3); }
     });
@@ -396,7 +448,7 @@
   function start() {
     if (off) return; makeCloud();
     off = SC.tick((dt) => {
-      stepCloud(dt); if (ribbons.length) stepRibbons(dt); states.forEach((s) => { if (s.R.r.seen === 2) live(s, dt); else hush(s); });
+      stepBusy(dt); stepCloud(dt); if (ribbons.length) stepRibbons(dt); states.forEach((s) => { if (s.R.r.seen === 2) live(s, dt); else hush(s); });
       const h = SC.held, on = !!h && h.type === 'wc_hairdryer' && !!h.data.on; hum(hair, 'on', on, 'spray', { at: on ? at(h) : null, vol: 0.55, rate: 0.9, every: 0.5, short: 'whoosh', move: true }, dt); if (on) { const c = SC.camera, d = look.set(0, 0, -1).applyQuaternion(c.quaternion); blow([h.x, h.y + 0.15, h.z], [d.x, d.y, d.z], 1.7, 6, dt); }
     });
     SC.on('throw', (r) => { if (r && r.type === 'wc_roll') { if (r.data.rib) r.data.rib.done = true; r.data.rib = null; ribbon(r, 5); } });

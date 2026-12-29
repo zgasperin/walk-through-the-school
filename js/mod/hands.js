@@ -260,7 +260,11 @@
     let kind, qh = Q(), H = [null, null];
     let yaw = Math.round((rel + (rec.spin || 0)) / (PI / 2)) * (PI / 2);
     const long = lh.x > lh.z * 1.3 ? 0 : lh.z > lh.x * 1.3 ? 2 : -1;
-    if (stick) {
+    if (rec.def.fire) { // a blaster (js/mod/blasters.js): right hand at the grip, left hand under the front
+      kind = 'blaster'; S = shapeOf(obj, qh); const at = (q) => V(0, q[0] - S.c.y, -q[1] - S.c.z);
+      H[0] = place(S, 1, V(-0.3, 0.05, -1), V(-1, 0, 0.3), at(rec.def.grip), 0.066);
+      if (rec.def.fore) H[1] = place(S, -1, V(0.5, 0.15, -1), V(0.25, 1, 0), at(rec.def.fore), 0.05, [1.2, 1.3, 1], true);
+    } else if (stick) {
       kind = 'stick'; const ax = dims[0][1], a = V(ax === 0 ? 1 : 0, ax === 1 ? 1 : 0, ax === 2 ? 1 : 0);
       // the wider end (a hammer head) goes up
       const t = S.t, mid = a.dot(S.c); let lo = 0, hi = 0; const o1 = (ax + 1) % 3, o2 = (ax + 2) % 3;
@@ -319,6 +323,7 @@
   // where the middle of the held thing is in the view
   function seatOf(g, out, halfH, halfW) {
     const h = g.S.h;
+    if (g.kind === 'blaster') return out.set(Math.min(0.15, halfW * 0.2), -0.13 - h.y * 0.55, -0.3 - h.z * 0.72);
     if (g.two) {
       const D = Math.max(0.46 + h.z * 0.75 + Math.min(h.x, 0.5) * 0.35, h.z + 0.28);
       if (g.kind === 'pole') return out.set(Math.min(0.1, halfW * D * 0.35), -0.27, -0.55 - h.z * 0.5);
@@ -465,7 +470,8 @@
       { const z0 = SEAT.z; SEAT.z += Math.min(wallK * 0.1, Math.max(0, -SEAT.z - g.S.h.z - 0.24)); const k = SEAT.z / z0; SEAT.y *= k; SEAT.x *= k; } // closer to the eye, same place in the picture
       qv.identity();
       if (chargeK > 0.01) { const k = chargeK; SEAT.z += Math.min(0.065 * k, Math.max(0, -SEAT.z - g.S.h.z - 0.2)); SEAT.y += (g.two ? 0.015 : 0.085) * k; if (!g.two) SEAT.x += 0.025 * k; qv.setFromAxisAngle(X, (g.two ? 0.12 : 0.4) * k); }
-      const u = SC.time - usedT;
+      if (rec.kick > 0) { SEAT.z += 0.07 * rec.kick; SEAT.y += 0.012 * rec.kick; qv.multiply(qn.setFromAxisAngle(X, 0.16 * rec.kick)); } if (rec.data.reload > 0) { const k = Math.sin(PI * clamp(rec.data.reload, 0, 1)); SEAT.y -= 0.07 * k; qv.multiply(qn.setFromAxisAngle(X, -0.45 * k)); }
+      const u = rec.def.fire ? 9 : SC.time - usedT;
       if (u < 1) {
         if (usedKind === 'mouth') { const k = smooth(u / 0.25) * (1 - smooth((u - 0.65) / 0.35)); SEAT.x += (0.025 - SEAT.x) * k; SEAT.y += (-0.09 - g.S.h.y * 0.5 - SEAT.y) * k; SEAT.z += (Math.min(-0.24, -g.S.h.z - 0.18) - SEAT.z) * k; qv.multiply(qn.setFromAxisAngle(X, 0.85 * k)); }
         else if (usedKind === 'swing') { const k = u < 0.22 ? -smooth(u / 0.22) * 0.5 : u < 0.34 ? -0.5 + 1.5 * smooth((u - 0.22) / 0.12) : 1 - smooth((u - 0.34) / 0.4); qv.multiply(qn.setFromAxisAngle(X, -0.8 * k)); SEAT.z -= 0.08 * Math.max(0, k); SEAT.y -= 0.03 * k; }

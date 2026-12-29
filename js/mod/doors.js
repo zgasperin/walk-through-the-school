@@ -257,7 +257,7 @@
       const me = new THREE.Mesh(g, b.mat); me.matrixAutoUpdate = false; SC.scene.add(me); (SC.sharedParts = SC.sharedParts || []).push(me); b.mesh = me; b.list = null; batches.push(b);
     });
     SC.plan.cuts.forEach((c) => (c.leaves || []).forEach((f) => { // the core moves a leaf through setBoxes, so that is where the two drawings change places
-      let was = null; const x0 = f.x, z0 = f.z, swap = () => { const shut = !(c.k > 0.0005) && Math.abs(f.x - x0) + Math.abs(f.z - z0) < 1e-4; /* sliding doors move without c.k */ if (shut === was) return; was = shut; f.obj.visible = !shut; f.inBatch.forEach((b) => b(shut)); }, sb = f.setBoxes; f.setBoxes = (l) => { sb(l); swap(); }; swap();
+      let was = null; const x0 = f.x, z0 = f.z, swap = () => { const shut = !(f.glass && f.glass.broken) && !(c.k > 0.0005) && Math.abs(f.x - x0) + Math.abs(f.z - z0) < 1e-4; /* sliding doors move without c.k */ if (shut === was) return; was = shut; f.obj.visible = !shut; f.inBatch.forEach((b) => b(shut)); }, sb = f.setBoxes; f.setBoxes = (l) => { sb(l); swap(); }; f.redraw = swap; swap(); // redraw: its glass is broken or whole again (js/mod/glass.js)
     }));
     const uv0 = SC.updateVisible; SC.updateVisible = function () { uv0.apply(this, arguments); batches.forEach((b) => { let on = false; b.rooms.forEach((r) => { if (r.seen) on = true; }); b.mesh.visible = on; }); };
   }

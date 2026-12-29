@@ -86,7 +86,7 @@
       if (lead()) scatter(); SC.say('The school is a ruin. It will put itself together again in a moment.', 6);
     }
     if (n === 4) { SC.sound('whoosh', { vol: 0.8 }); if (lead()) tidy(); }
-    if (n === 0) { white.style.opacity = 0; if (was > 2 || U.scRuin.value) { U.scRuin.value = 0; SC.ruin(false); SC.renderer.setClearColor(sky, 1); } if (was > 1 && !quick) { rest = REST; SC.sound('ding', { vol: 0.6 }); SC.say('Good as new. Nobody will ever know.', 5); } }
+    if (n === 0) { white.style.opacity = 0; if (was > 2 || U.scRuin.value) { U.scRuin.value = 0; SC.ruin(false); SC.renderer.setClearColor(sky, 1); } if (was > 1 && !quick) { rest = REST; SC.emit('rebuilt'); SC.sound('ding', { vol: 0.6 }); SC.say('Good as new. Nobody will ever know.', 5); } }
   }
   // some loose things near the entrance fly about; they go home when the school is built again
   function scatter() {

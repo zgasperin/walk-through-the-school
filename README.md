@@ -39,7 +39,7 @@ Each name below corresponds to a file in `js/mod/` with the extension `.js`.
 
 - **Rooms** — barrier (closes the basement), dining, fablab, library, machines (drinks and snacks), offices, stage, toilets
 - **Getting around** — doors, entrance, halls0, halls1, lift, lockers
-- **Shared objects and controls** — fight (health and punches), fire (lighter), friends (figures of the other players), fun, furniture, hands, keyfob (locked rooms), net (connection), safety, smallthings, sound, ui
+- **Shared objects and controls** — blasters (cartoon paint blasters), glass (breaking glass), secret (hidden workshop), fight (health and punches), fire (lighter), friends (figures of the other players), fun, furniture, hands, keyfob (locked rooms), net (connection), safety, smallthings, sound, ui
 
 ## Not built yet
 

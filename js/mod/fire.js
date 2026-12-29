@@ -7,7 +7,7 @@
   const lead = () => !SC.net || SC.net.state !== 'guest'; // who decides what the fire does next
 
   /* ---------- what burns ---------- */
-  const NEVER = /^(key_fob|nuke_key|lighter|hydrant_nozzle|shard|cupboard|extinguisher2|fire_extinguisher)$|stone|concrete|brick/, WET = /water_bottle|juice|aquarium/;
+  const NEVER = /^(bl_\w+|key_fob|nuke_key|lighter|hydrant_nozzle|shard|cupboard|extinguisher2|fire_extinguisher)$|stone|concrete|brick/, WET = /water_bottle|juice|aquarium/;
   const secs = (r) => clamp(5 + 4.5 * Math.sqrt(r.mass || 0.2), 6, 32);
   // something that cannot fall stands on it: it would hang in the air
   function carries(r) {

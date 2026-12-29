@@ -225,6 +225,7 @@
   const spin = (f, turns) => { const a = f.reel.rotation.z; SC.animate(0.9, (k) => { f.reel.rotation.z = a + turns * k * PI * 2; }); };
   const vA = V(), vB = V(), qS = new THREE.Quaternion(), UP = V(0, 1, 0);
   function flow(dt) {
+    if (!hose) return; // put away earlier in the same step
     const { f, r, mesh } = hose, A = world(f, 0.05, 0.12, f.depth * 0.7), held = SC.held === r, d = camDir(), back = V(0, 0, -0.14).applyQuaternion(r.quat || qS.identity()), B = [r.x + back.x, r.y + 0.045, r.z + back.z], L = Math.hypot(A[0] - B[0], A[2] - B[2]), y0 = f.room.y + 0.02, y1 = Math.min(B[1], pl().pos.y + 0.02);
     f.reel.rotation.z = L * 2.2; const pt = (t, v) => v.set(A[0] + (B[0] - A[0]) * t, Math.max(y0 + (y1 - y0) * t + (A[1] - y0) * Math.pow(Math.max(0, 1 - t / 0.2), 1.6) + (B[1] - y1) * Math.pow(Math.max(0, 1 - (1 - t) / 0.24), 1.6), Math.min(y0, y1)), A[2] + (B[2] - A[2]) * t);
     pt(0, vA); for (let i = 0; i < SEG; i++) { pt((i + 1) / SEG, vB); const dv = vB.clone().sub(vA), l = dv.length() || 1e-4; m4.compose(vA.clone().addScaledVector(dv, 0.5), qS.setFromUnitVectors(UP, dv.multiplyScalar(1 / l)), V(1, l * 1.06, 1)); mesh.setMatrixAt(i, m4); vA.copy(vB); } mesh.instanceMatrix.needsUpdate = true;

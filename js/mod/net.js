@@ -77,7 +77,7 @@
   }
   net.shareable = shareable;
   let made = [], theirs = [];
-  const SHORT = new Set(['Smoke machine', 'Confetti cannon', 'Globe', 'Model of the planets', 'Desk bell', 'Gong', 'Lunch gong', 'School bell button']); // over in a moment: nothing for those who join later
+  const SHORT = new Set(['Urinal', 'Flush', 'Smoke machine', 'Confetti cannon', 'Globe', 'Model of the planets', 'Desk bell', 'Gong', 'Lunch gong', 'School bell button']); // over in a moment: nothing for those who join later
   const useLog = (ev, from) => { const o = byNid.get(ev[1]) || fixture(ev[1]); if (o && SHORT.has(o.name)) return; used.push([from, ev]); if (used.length > 400) used.shift(); };
   SC.netUse = function (o, a, run) {
     if (!shareable(o)) return run();
@@ -123,7 +123,7 @@
 
   /* ---------- new things ---------- */
   // Only what the game itself makes while playing: these, and the small loose things of the school (drawers, boxes and bags give them back).
-  const SPAWNS = new Set(('apple backpack ball_small banana banana_peel bandage_roll book bottle calculator cap chalk cup drink_can en_sheet eraser_sponge extinguisher2 fl_brush fl_driver fl_hammer fl_keyring fl_pliers fl_print fl_tape fl_wrench fn_ball fn_balloon fn_cushion fn_plane folder glass_cup h1_picture h1_sheet juice_box kt_coin kt_cup lib_paper lift_duck lk_duck lk_musicbox lk_note lk_oldsandwich lk_squeaky lunch_tray mug notebook of_coin of_cup of_driver of_key of_letter of_page of_roller of_sheet of_stamp of_wrench paper_ball paper_football paper_plane paper_towel pen pencil_case phone plant_loose plant_pot ruler_set rubik sandwich scarf school_bag scissors st_bunny st_chicken st_crown st_flowers st_foil st_tophat stapler tape_roll tennis_ball textbook umbrella2 umbrella2_open water_bottle wc_towel xmas_bauble').split(' '));
+  const SPAWNS = new Set(('bl_paintbomb bl_slimebomb bl_confetti apple backpack ball_small banana banana_peel bandage_roll book bottle calculator cap chalk cup drink_can en_sheet eraser_sponge extinguisher2 fl_brush fl_driver fl_hammer fl_keyring fl_pliers fl_print fl_tape fl_wrench fn_ball fn_balloon fn_cushion fn_plane folder glass_cup h1_picture h1_sheet juice_box kt_coin kt_cup lib_paper lift_duck lk_duck lk_musicbox lk_note lk_oldsandwich lk_squeaky lunch_tray mug notebook of_coin of_cup of_driver of_key of_letter of_page of_roller of_sheet of_stamp of_wrench paper_ball paper_football paper_plane paper_towel pen pencil_case phone plant_loose plant_pot ruler_set rubik sandwich scarf school_bag scissors st_bunny st_chicken st_crown st_flowers st_foil st_tophat stapler tape_roll tennis_ball textbook umbrella2 umbrella2_open water_bottle wc_towel xmas_bauble').split(' '));
   const BIG = { h1_picture: 1.6, h1_sheet: 1, fl_print: 0.6, fn_balloon: 0.9, fn_ball: 0.3 }; // sizes made up while playing
   const PROPS = ['tx', 'c', 'v', 'i', 'n', 's', 'l', 'e', 't', 'f', 'live'], EXCLUDE = new Set(['key_fob', 'nuke_key', 'hydrant_nozzle', 'shard']), KEY = /^[A-Za-z0-9_]{1,12}$/, COLOR = /^#[0-9a-fA-F]{6}$/;
   const homes = new Map(), dims = (s) => [s.w, s.h, s.d].sort((a, b) => b - a);
@@ -179,7 +179,7 @@
 
   /* ---------- what one person can do ---------- */
   // [a second, burst]: removing others' things, one's own, claiming, claiming far away (pushed by something), doors and uses, lights (a fire drill), shared states, new things, effects, map jumps, ignored messages
-  const RATE = { rm: [3, 15], own: [10, 60], claim: [15, 60], far: [2, 30], act: [5, 20], light: [10, 40], state: [40, 120], spawn: [10, 160], fx: [5, 20], jump: [1, 2], bad: [5, 150], fire: [2, 10], punch: [4, 8], hp: [8, 30] };
+  const RATE = { rm: [3, 15], own: [10, 60], claim: [15, 60], far: [2, 30], act: [5, 20], light: [10, 40], state: [40, 120], spawn: [10, 160], fx: [5, 20], jump: [1, 2], bad: [5, 150], fire: [2, 10], shot: [14, 40], boom: [3, 9], punch: [4, 8], hp: [8, 30] };
   function take(who, k) { const [rate, burst] = RATE[k], t = now(), bk = who.bk || (who.bk = {}), b = bk[k] || (bk[k] = [burst, t]); b[0] = Math.min(burst, b[0] + (t - b[1]) / 1000 * rate); b[1] = t; if (b[0] < 1) return false; b[0]--; return true; }
   let lenient = 0, alive = 0;
   function beat() { const t = now(); if (alive && t - alive > 2000) lenient = t + 2000; alive = t; } // after a stall of this computer everything arrives at once
@@ -272,6 +272,9 @@
         if (!ok) return refused(l, back(['g', nid, SC.fire.list.has(r) ? 1 : 0])); pass(['g', nid, k]); return; }
       case 'p': { const [, to, dx, dz] = e; if (!(to === 0 || isId(to)) || !num(dx, -1, 1) || !num(dz, -1, 1)) return; if (!take(l, 'punch')) return refused(l);
         const v = to === 0 ? null : to === net.me ? pl : players.get(to); if (to && (!v || !(now() < lenient || p.trail.some((q) => now() - q[0] < 700 && Math.hypot(q[1] - v.pos.x, q[3] - v.pos.z) < 3.4 && Math.abs(q[2] - v.pos.y) < 2) || p.trail.length && Math.hypot(p.trail[p.trail.length - 1][1] - v.pos.x, p.trail[p.trail.length - 1][3] - v.pos.z) < 3.4))) return refused(l); punched(p, to, dx, dz); pass(['p', to, dx, dz]); return; }
+      case 's': { const [, k, o, h, to] = e; if (!isShot(e)) return; const q = p.held && byNid.get(p.held), v = to === 0 ? null : to === net.me ? pl : players.get(to);
+        if (!(near(p, o[0], o[1], o[2], 4) && (now() < lenient || (!!q && !!SC.blasters && SC.blasters.kindOf(q) === k)) && (to === 0 || (!!v && Math.hypot(h[0] - v.pos.x, h[2] - v.pos.z) < 2.5 && Math.abs(h[1] - v.pos.y - 0.9) < 2.5)) && take(l, 'shot'))) return refused(l); shot(p, e); pass(['s', k, o, h, to]); return; }
+      case 'm': if (!isBoom(e)) return; if (!(near(p, e[2], e[3], e[4], 60) && take(l, 'boom'))) return refused(l); emit('boom', { player: p, k: e[1], at: e.slice(2, 5) }); pass(e.slice(0, 5)); return;
       case 'hp': if (!int(e[1], 0, 100) || !take(l, 'hp')) return refused(l); p.hp = e[1]; pass(['hp', e[1]]); return;
       case 'k': { if (!fobRec || !SC.keyfob || SC.keyfob.has()) return; if (!(near(p, fobRec.x, fobRec.y, fobRec.z, 5) && take(l, 'act'))) return refused(l); takeFob(id); pass(['k']); return; }
       case 'u': { const o = isNid(e[1]) && (byNid.get(e[1]) || fixture(e[1])); if (!o) return; if (!(near(p, o.x, o.y, o.z, 10) && take(l, 'act'))) return refused(l); if (replay(e, id)) { const ev = e.slice(0, 5); useLog(ev, id); pass(ev); } return; }
@@ -281,6 +284,11 @@
         if (to === net.me) hitMe(p, dx, dz, power); else { const v = players.get(to); if (v) { links.forEach((q) => { if (q.id === to) q.out.push([id, 'h', to, dx, dz, power]); }); emit('hit', { player: v, power }); } } return; }
     }
   }
+  // a shot of a blaster and a bang (js/mod/blasters.js): who shoots says where it went and whom it hit; dents, paint and damage are worked out on every computer
+  const isSpot = (q) => Array.isArray(q) && q.length === 3 && inside(q[0], q[1], q[2]), isShot = (e) => int(e[1], 0, 2) && isSpot(e[2]) && isSpot(e[3]) && (e[4] === 0 || isId(e[4])), isBoom = (e) => int(e[1], 0, 3) && inside(e[2], e[3], e[4]);
+  function shot(p, e) { emit('shot', { player: p, k: e[1], o: e[2], h: e[3], to: e[4], me: e[4] === net.me }); }
+  net.shot = (k, o, h, to) => { if (live() && synced) say(['s', k, o.map(r3), h.map(r3), to || 0]); };
+  net.boom = (k, at) => { if (live() && synced) say(['m', k, ...at.map(r3)]); };
   // a mug or plate broke: the others see the same, with pieces that nobody can pick up (js/mod/smallthings.js)
   const CHIPS = ['glass', 'china', 'clay', 'soil'];
   const isBreak = (e) => inside(e[1], e[2], e[3]) && CHIPS.includes(e[4]) && int(e[5], 1, 8) && num(e[6], 0, 0.3);
@@ -340,6 +348,8 @@
       case 'v': setState2(e[1], e[2], from); return;
       case 'g': if ((e[2] === 0 || e[2] === 1) && (e[3] === undefined || num(e[3], 0, 60))) fire(e[1], e[2], e[3] || 0); return;
       case 'p': { const p = players.get(from); if (p && (e[1] === 0 || isId(e[1])) && num(e[2], -1, 1) && num(e[3], -1, 1)) punched(p, e[1], e[2], e[3]); return; }
+      case 's': { const p = players.get(from); if (p && isShot(e)) shot(p, e); return; }
+      case 'm': { const p = players.get(from); if (p && isBoom(e)) emit('boom', { player: p, k: e[1], at: e.slice(2, 5) }); return; }
       case 'hp': { const p = players.get(from); if (p && int(e[1], 0, 100)) p.hp = e[1]; return; }
       case 'k': takeFob(from); return;
       case 'u': replay(e, from); return;
@@ -555,7 +565,7 @@
     for (const [k, q] of states) if (JSON.stringify(q.get()) !== q.start) return 'state ' + k; return '';
   }
   net.changed = changed;
-  const version = () => 'mp4.' + P.rooms.length + '.' + P.cuts.length + '.' + ((window.SC_LAYOUT && window.SC_LAYOUT.saved) || '') + '.' + SC.fixtures.filter((f) => f.nid && f.nid.indexOf('>') < 0).length;
+  const version = () => 'mp6.' + P.rooms.length + '.' + P.cuts.length + '.' + ((window.SC_LAYOUT && window.SC_LAYOUT.saved) || '') + '.' + SC.fixtures.filter((f) => f.nid && f.nid.indexOf('>') < 0).length;
   // the school must be complete first; it is furnished faster while somebody waits for it
   function whenReady(me, go) {
     if (furnished) return go(); if (wasPlaying === undefined) wasPlaying = SC.playing; SC.playing = false;

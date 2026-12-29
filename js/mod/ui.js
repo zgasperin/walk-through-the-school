@@ -485,7 +485,7 @@
   const GROUPS = [['Corridors', '#59616b', ['corridor', 'lobby']], ['Classrooms', '#35597c', ['classroom', 'lecture', 'amphi']], ['Labs and workshops', '#2f6b62', ['lab', 'elab', 'workshop']], ['Library and dining', '#7a5a2b', ['library', 'hall', 'canteen', 'kitchen', 'gym', 'terrace']], ['Offices', '#64507c', ['office', 'staff']], ['Toilets', '#2b6f86', ['wc']], ['Stairs and lift', '#8a8f96', ['stairs', 'lift']], ['Other', '#4a4641', []]];
   const colour = {}; GROUPS.forEach(([, c, l]) => l.forEach((k) => { colour[k] = c; })); const colOf = (r) => colour[r.kind] || GROUPS[7][1];
   const shortName = (r) => { const m = r.name.match(/\b\d{3}\b/); return m ? m[0] : r.kind === 'wc' ? 'WC' : r.kind === 'stairs' ? '' : r.name.replace(/ \(.*|, (north|upstairs|middle|south).*$/, ''); };
-  const levelNow = () => (pl.room && pl.room.L) || (pl.pos.y > 3 ? 'F' : pl.pos.y < -1.5 ? 'B' : 'G');
+  const levelNow = () => (pl.room && pl.room.secret ? 'G' : 0) || (pl.room && pl.room.L) || (pl.pos.y > 3 ? 'F' : pl.pos.y < -1.5 ? 'B' : 'G');
   let level = 'G', cv = null, cx2 = null, hover = null, sees = { x: 0, z: 0, s: 5 }, fitS = 5, mapUi = null, drawn = '', userView = false;
   const bounds = (L) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; P.rooms.forEach((r) => { if (r.L !== L) return; a = Math.min(a, r.x0); b = Math.min(b, r.z0); c = Math.max(c, r.x1); d = Math.max(d, r.z1); }); return [a - 2, b - 2, c + 2, d + 2]; };
   function fitView() { const [a, b, c, d] = bounds(level), w = cv.clientWidth || 300, h = cv.clientHeight || 300; fitS = Math.min(w / (c - a), h / (d - b)); sees = { x: (a + c) / 2, z: (b + d) / 2, s: fitS }; userView = false; }
@@ -540,7 +540,7 @@
     const q = plainText(mapUi.find.value.trim()), words = q.split(/\s+/).filter(Boolean);
     const text = (r) => r.key || (r.key = plainText([pretty(r), r.id.slice(2), levelOf(r), ...P.cuts.filter((c) => c.name === r.id && c.label).map((c) => c.label)].join(' ')));
     const named = (r) => +words.some((w) => (' ' + plainText(pretty(r))).includes(' ' + w));
-    const l = P.rooms.filter((r) => (words.length ? words.every((w) => (' ' + text(r)).includes(' ' + w)) : r.L === level)).sort((a, b) => (words.length ? named(b) - named(a) : 0) || pretty(a).localeCompare(pretty(b), 'en', { numeric: true }));
+    const l = P.rooms.filter((r) => !r.secret && (words.length ? words.every((w) => (' ' + text(r)).includes(' ' + w)) : r.L === level)).sort((a, b) => (words.length ? named(b) - named(a) : 0) || pretty(a).localeCompare(pretty(b), 'en', { numeric: true }));
     mapUi.box.classList.toggle('nolist', !words.length); mapUi.first = words.length ? l[0] : null; mapUi.list.textContent = ''; mapUi.count.textContent = words.length ? (l.length === 1 ? '1 room found' : l.length + ' rooms found') : '';
     if (!l.length) mapUi.list.append(el('li', { cls: 'mut', style: 'padding:12px' }, 'No room with that name.'));
     l.forEach((r) => { const show = (v) => () => { hover = v && r.L === level ? r : null; drawMap(); }; mapUi.list.append(el('li', {}, el('button', { type: 'button', cls: 'b' + (r === pl.room ? ' cur' : ''), on: { click: () => travel(r), pointerenter: show(true), pointerleave: show(false), focus: show(true), blur: show(false) } }, pretty(r), words.length ? el('span', {}, levelOf(r)) : r === pl.room ? el('span', {}, 'you are here') : null))); });
