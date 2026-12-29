@@ -108,7 +108,7 @@
   /* ================= materials: the light grid is read where the player stands, so hands are dark in dark rooms ================= */
   const uAt = { value: V(0, 1.4, 0) };
   function material(rough) {
-    const m = SC.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0 })), base = m.onBeforeCompile;
+    const m = SC.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0, userData: { whole: true } })), base = m.onBeforeCompile;
     m.onBeforeCompile = (s, r) => { base(s, r); s.uniforms.scAt = uAt; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 scAt;').replace(/scW = q\.xyz[^;]*;/, 'scW = scAt;'); };
     m.customProgramCacheKey = () => 'sc-hand'; return m;
   }
@@ -412,6 +412,12 @@
       aimQ(V(-s * 0.2, two ? 0.1 : -0.25, -1), two ? V(-s, -0.3, 0) : V(-s * 0.2, -1, 0), to.q); to.p.set(s * (two ? 0.17 : 0.08), two ? -0.17 : -0.13, -0.55); to.c.set(OPEN);
       h.act = { t: 0, dur: 0.6, from, fn: (t, out) => { copy(out, from); mix(out, to, smooth(t / 0.13)); if (t > 0.13) out.p.y -= 0.16 * smooth((t - 0.13) / 0.3); return 1 - smooth((t - 0.3) / 0.3); } };
     });
+  });
+
+  // a punch with the fist, left and right in turn (js/mod/fight.js)
+  SC.on('punch', (n) => {
+    if (!live() || hold) return; const side = n ? 1 : 0, h = hands[side], s = h.sign, to = pose(), back = pose(); aimQ(V(-s * 0.12, 0.06, -1), V(-s * 0.25, -1, 0), to.q); to.p.set(s * 0.045, -0.1, -0.56); to.c.set(FIST); copy(back, to); back.p.set(s * 0.17, -0.2, -0.26);
+    start(side, 0.36, (t, out) => { copy(out, back); mix(out, to, t < 0.06 ? 0 : t < 0.13 ? smooth((t - 0.06) / 0.07) : 1 - smooth((t - 0.16) / 0.12)); return t < 0.05 ? smooth(t / 0.05) : t < 0.26 ? 1 : 1 - smooth((t - 0.26) / 0.1); });
   });
 
   /* ================= every frame ================= */

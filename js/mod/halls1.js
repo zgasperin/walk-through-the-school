@@ -142,14 +142,19 @@
       const f = R.fixture({ name: () => (it.off ? 'Empty hook' : 'Picture'), x: it.x, y: it.y - it.h / 2, z: it.z, rot: it.rot, boxes: [[it.w, it.h, 0.05, 0, 0, 0]], solid: true,
         tip: () => (it.off ? 'bring a picture and press E to hang it' : Math.abs(it.a) > 0.02 ? 'E: put it straight' : 'E: take it down'),
         use() {
-          const p = SC.held; if (it.off) { if (!p || p.type !== 'h1_picture') { SC.say('An empty hook. Bring a picture to hang it here.'); return; } it.i = p.it.props.i; it.w = p.size.w; it.h = p.size.h; it.oy = it.h / 2; it.off = false; it.a = 0.12; const u = picGeo(it.i, it.w, it.h); it.geo = u; retex(it, u); SC.remove(p); f.setBoxes([[it.w, it.h, 0.05, 0, 0, 0]]); swing(0); SC.sound('wood', { at: [f.x, f.y, f.z], vol: 0.4 }); return; }
+          const p = SC.held; if (it.off) { if (!p || p.type !== 'h1_picture') { SC.say('An empty hook. Bring a picture to hang it here.'); return; } hang(p.it.props.i, p.size.w, p.size.h); SC.remove(p); return; }
           if (Math.abs(it.a) > 0.02) { swing(0); SC.sound('tick', { vol: 0.4 }); return; }
           if (p) { SC.say('Your hands are full'); return; }
           const r = fall(); if (r) { SC.grab(r); SC.say('Hang it on any empty hook with E'); }
         },
         hit(q, rec, sp) { if (it.off) return; SC.sound('wood', { at: [f.x, f.y, f.z], vol: Math.min(0.8, sp / 9) }); if (sp > 6) { const r = fall(); if (r && r.b) { const [a, b] = front(it.rot, 0.8); r.b.velocity.set(a, 0.4, b); } } else swing((it.a > 0 ? -1 : 1) * (0.07 + 0.03 * sp * Math.random())); } });
       function swing(to) { const a0 = it.a, a1 = to; if (it.stop) it.stop(); it.stop = SC.animate(1.1, (k) => { it.a = k >= 1 ? a1 : a1 + (a0 - a1) * Math.cos(k * 15) * (1 - k) + (a1 - a0) * 0.25 * Math.sin(k * 15) * (1 - k); place(it); }, () => { it.stop = null; }); }
-      function fall() { if (it.stop) it.stop(); it.stop = null; it.off = true; it.a = 0; place(it); f.setBoxes([]); f.cols.push(SC.solidAt(f.x, f.y, f.z, f.rot, [it.w, it.h, 0.04, 0, 0, 0], { ref: f, ghost: true })); const [a, b] = front(it.rot, 0.07); return SC.spawn('h1_picture', f.x + a, f.y, f.z + b, { rot: it.rot, props: { i: it.i }, size: [it.w, it.h, 0.03] }); }
+      function hide() { if (it.stop) it.stop(); it.stop = null; it.off = true; it.a = 0; place(it); f.setBoxes([]); f.cols.push(SC.solidAt(f.x, f.y, f.z, f.rot, [it.w, it.h, 0.04, 0, 0, 0], { ref: f, ghost: true })); }
+      function hang(i, w, h) { it.i = i; it.w = w; it.h = h; it.oy = h / 2; it.off = false; it.a = 0.12; const u = picGeo(i, w, h); it.geo = u; retex(it, u); f.setBoxes([[w, h, 0.05, 0, 0, 0]]); swing(0); SC.sound('wood', { at: [f.x, f.y, f.z], vol: 0.4 }); }
+      if (SC.friends && SC.friends.sync && f.nid) SC.friends.sync('pic:' + f.nid, () => (it.off ? 0 : [it.i, +it.w.toFixed(3), +it.h.toFixed(3)]), (v) => { // friends see an empty hook too, and what hangs there now
+        if (v === 0) { if (!it.off) hide(); return true; } if (!Array.isArray(v) || v.length !== 3 || !Number.isInteger(v[0]) || v[0] < 0 || v[0] >= PICN || !v.slice(1).every((n) => typeof n === 'number' && n > 0.2 && n < 1.2)) return false;
+        if (it.off || it.i !== v[0]) hang(v[0], v[1], v[2]); return true; });
+      function fall() { hide(); const [a, b] = front(it.rot, 0.07); return SC.spawn('h1_picture', f.x + a, f.y, f.z + b, { rot: it.rot, props: { i: it.i }, size: [it.w, it.h, 0.03] }); }
       function retex(t, u) { const m = place.mesh || (place.mesh = R.r.props.children.find((c) => c.isMesh && c.material === pics())), q = m.geometry.attributes.uv; for (let k = 0; k < 24; k++) q.setXY(t.o + k, u.attributes.uv.getX(k), u.attributes.uv.getY(k)); q.needsUpdate = true; }
     });
   }
@@ -159,13 +164,19 @@
     const items = o.sheets.map(([dx, dy, n, a, k], j) => { const w = 0.21 * (k || 1), h = 0.297 * (k || 1), q = sheetGeo(n, w, h); q.rotateX(PI / 2); const [ax, az] = front(o.rot, j % 4 * 0.0015); return { x: o.x + fx + ax + dx * c, y: o.y + dy, z: o.z + fz + az - dx * s, rot: o.rot, a: a || 0, geo: q, n, w, h, dx, dy }; });
     const place = Swarm(R, paper(), items);
     const near = (l) => { let b = null, bd = 0.3; items.forEach((i) => { if (i.off) return; const d = Math.hypot(l.x - i.dx, l.y - o.h / 2 - i.dy); if (d < bd) { bd = d; b = i; } }); return b; };
+    const pin = (i, x, y) => { i.dx = Math.round(SC.clamp(x, -o.w / 2 + 0.13, o.w / 2 - 0.13) * 100) / 100; i.dy = Math.round(SC.clamp(y, -o.h / 2 + 0.16, o.h / 2 - 0.16) * 100) / 100; const [ax, az] = front(o.rot, 0.006); i.x = o.x + fx + ax + i.dx * c; i.z = o.z + fz + az - i.dx * s; i.y = o.y + i.dy; i.off = false; i.a = (Math.random() - 0.5) * 0.15; i.pin = true; place(i); };
     const pull = (i, sp) => { i.off = true; place(i); SC.sound('paper', { at: [f.x, f.y + o.h / 2, f.z], vol: 0.5 }); const [a, b] = front(o.rot, 0.2), y = R.y0 + i.y, r = SC.spawn('h1_sheet', R.x0 + i.x + a, y, R.z0 + i.z + b, { rot: o.rot, props: { c: i.n }, size: [i.w, 0.012, i.h] }); if (r && sp) r.b.velocity.set(a * 2, 0.5, b * 2); return r; };
     const f = R.fixture({ name: 'Notice board', x: o.x, y: o.y - o.h / 2, z: o.z, rot: o.rot, boxes: [[o.w, o.h, 0.06, 0, 0, 0]], tip: 'E: pull off a sheet',
       use(q, hit) {
-        const p = SC.held; if (p && p.type === 'h1_sheet') { const i = items.find((t) => t.off && t.n === p.it.props.c); if (!i) { SC.say('That sheet does not belong here'); return; } const l = hit.local; i.dx = SC.clamp(l.x, -o.w / 2 + 0.13, o.w / 2 - 0.13); i.dy = SC.clamp(l.y - o.h / 2, -o.h / 2 + 0.16, o.h / 2 - 0.16); const [ax, az] = front(o.rot, 0.006); i.x = o.x + fx + ax + i.dx * c; i.z = o.z + fz + az - i.dx * s; i.y = o.y + i.dy; i.off = false; i.a = (Math.random() - 0.5) * 0.15; place(i); SC.remove(p); SC.sound('tick', { vol: 0.5 }); return; }
+        const p = SC.held; if (p && p.type === 'h1_sheet') { const i = items.find((t) => t.off && t.n === p.it.props.c); if (!i) { SC.say('That sheet does not belong here'); return; } const l = hit.local; pin(i, l.x, l.y - o.h / 2); SC.remove(p); SC.sound('tick', { vol: 0.5 }); return; }
         if (p) { SC.say('Your hands are full'); return; } const i = near(hit.local); if (!i) { SC.say('Only drawing pins here'); return; } SC.grab(pull(i));
       },
       hit(q, rec, sp) { const l = items.filter((t) => !t.off); if (sp > 3 && l.length && rec.type !== 'h1_sheet') pull(l[Math.floor(Math.random() * l.length)], 1); } });
+    // for friends: which sheets hang there, and where those are that somebody pinned up again: [number, across, up]
+    if (SC.friends && SC.friends.sync && f.nid) { const home = items.map((i) => [i.dx, i.dy, i.x, i.y, i.z, i.a]);
+      SC.friends.sync('board:' + f.nid, () => [items.map((i) => (i.off ? 0 : 1)).join(''), ...items.map((i, k) => (i.pin && !i.off ? [k, i.dx, i.dy] : null)).filter(Boolean).slice(0, 16)], (v) => {
+        if (!Array.isArray(v) || typeof v[0] !== 'string' || v[0].length !== items.length || !/^[01]*$/.test(v[0]) || v.length > 17 || !v.slice(1).every((q) => Array.isArray(q) && q.length === 3 && Number.isInteger(q[0]) && items[q[0]] && Math.abs(q[1]) < 3 && Math.abs(q[2]) < 3)) return false;
+        items.forEach((i, k) => { const on = v[0][k] === '1', q = v.slice(1).find((p) => p[0] === k); if (!on) { if (!i.off) { i.off = true; place(i); } } else if (q) { if (i.off || i.dx !== q[1] || i.dy !== q[2]) pin(i, q[1], q[2]); } else if (i.off || i.pin) { [i.dx, i.dy, i.x, i.y, i.z, i.a] = home[k]; i.off = i.pin = false; place(i); } }); return true; }); }
     return f;
   }
   function board(g, x, y, z, rot, w, h, col) { const s = at(g, x, 0, z, rot); window.RE.sfPart(plane(s, 'cork', w, h, 0, y, 0.022), 'cork'); const t = 0.045; B(s, w + 2 * t, t, 0.035, 0, y + h / 2, 0.018, col); B(s, w + 2 * t, t, 0.035, 0, y - h / 2 - t, 0.018, col); [-1, 1].forEach((k) => B(s, t, h, 0.035, k * (w / 2 + t / 2), y - h / 2, 0.018, col)); return s; }
@@ -275,10 +286,11 @@
     B(s, 0.02, 2.05, DEEP, -W / 2 - 0.01, 0, -DEEP / 2, 'white'); B(s, 0.02, 2.05, DEEP, W / 2 + 0.01, 0, -DEEP / 2, 'white'); B(s, W, 2.05, 0.02, 0, 0, -DEEP, 'grey'); B(s, W, 0.02, DEEP, 0, 2.05, -DEEP / 2, 'white'); B(s, W, 0.02, DEEP, 0, -0.018, -DEEP / 2, 'shade');
     [1.12, 1.6].forEach((q) => { B(s, W, 0.025, 0.31, 0, q - 0.025, -DEEP + 0.165, 'pine'); box([W, 0.025, 0.31, 0, q - 0.025, -DEEP + 0.165]); });
     B(s, W + 0.3, 5.9, 0.03, 0, -3.65, -DEEP - 0.026, 'roof'); // outside: a slim bay down to the ground
-    box([0.1, 2.05, DEEP, -W / 2 - 0.05, 0, -DEEP / 2]); box([0.1, 2.05, DEEP, W / 2 + 0.05, 0, -DEEP / 2]); box([W + 0.2, 2.05, 0.1, 0, 0, -DEEP - 0.05]); box([W, 0.3, DEEP, 0, -0.3, -DEEP / 2], { walk: true }); const [ax, az] = front(rot, -DEEP / 2), al = side === 'n' || side === 's'; SC.addFloor(wx + ax - (al ? W / 2 : DEEP / 2), wz + az - (al ? DEEP / 2 : W / 2), wx + ax + (al ? W / 2 : DEEP / 2), wz + az + (al ? DEEP / 2 : W / 2), y);
+    box([0.1, 2.05, DEEP, -W / 2 - 0.05, 0, -DEEP / 2]); box([0.1, 2.05, DEEP, W / 2 + 0.05, 0, -DEEP / 2]); box([W + 0.2, 2.05, 0.1, 0, 0, -DEEP - 0.05]); box([W, 0.3, DEEP, 0, -0.3, -DEEP / 2], { walk: true }); const [ax, az] = front(rot, -DEEP / 2), al = side === 'n' || side === 's'; SC.addFloor(wx + ax - (al ? W / 2 : DEEP / 2), wz + az - (al ? DEEP / 2 : W / 2), wx + ax + (al ? W / 2 : DEEP / 2), wz + az + (al ? DEEP / 2 : W / 2), y); const nook = { x0: wx + ax - (al ? W / 2 : DEEP / 2), x1: wx + ax + (al ? W / 2 : DEEP / 2), z0: wz + az - (al ? DEEP / 2 : W / 2), z1: wz + az + (al ? DEEP / 2 : W / 2), y, room: R.r }; SC.plan.nooks.push(nook);
+    const inside = (p) => p.x > nook.x0 - 0.2 && p.x < nook.x1 + 0.2 && p.z > nook.z0 - 0.2 && p.z < nook.z1 + 0.2 && Math.abs(p.y - y) < 1; // the player or a friend stands in it: it stays open
     const o = new THREE.Group(), leaf = new THREE.Group(), q = new THREE.Group(); doorLeaf(q, 0.43, plate); leaf.add(K.bake(q)); leaf.position.set(-0.43, 0.006, 0.03); o.add(leaf); const shut = [[0.86, 2.02, 0.05, 0, 0, 0.03]]; let on = false, stop = null, k0 = 0;
-    R.fixture({ name: 'Closet', x, z, rot, obj: o, boxes: shut, tip: () => (on ? 'E: close' : 'E: open'), hit: (f, r, v2) => SC.sound('knock', { at: [f.x, f.y + 1, f.z], vol: Math.min(1, v2 / 8) }),
-      use(f) { on = !on; if (stop) stop(); const a = k0, b = on ? 1 : 0; f.setBoxes([]); SC.sound(on ? 'door' : 'doorclose', { at: [f.x, f.y + 1, f.z] }); stop = SC.animate(0.7, (k) => { k0 = a + (b - a) * k; leaf.rotation.y = -110 * DEG * k0; }, () => { stop = null; f.setBoxes(on ? [0, 1, 2, 3].map((i) => [0.1, 2.02, 0.22, -0.43 - 0.342 * (i + 0.5) * 0.215, 0, 0.03 + 0.94 * (i + 0.5) * 0.215]) : shut); }); } });
+    R.fixture({ name: 'Closet', x, z, rot, obj: o, boxes: shut, isOpen: () => on, tip: () => (on ? 'E: close' : 'E: open'), hit: (f, r, v2) => SC.sound('knock', { at: [f.x, f.y + 1, f.z], vol: Math.min(1, v2 / 8) }),
+      use(f) { if (on && !SC.remoteUse && (inside(SC.player.pos) || SC.net && SC.net.players && [...SC.net.players.values()].some((p) => inside(p.pos)))) { SC.say('Somebody is standing in the closet.'); return; } on = !on; if (stop) stop(); const a = k0, b = on ? 1 : 0; f.setBoxes([]); SC.sound(on ? 'door' : 'doorclose', { at: [f.x, f.y + 1, f.z] }); stop = SC.animate(0.7, (k) => { k0 = a + (b - a) * k; leaf.rotation.y = -110 * DEG * k0; }, () => { stop = null; f.setBoxes(on ? [0, 1, 2, 3].map((i) => [0.1, 2.02, 0.22, -0.43 - 0.342 * (i + 0.5) * 0.215, 0, 0.03 + 0.94 * (i + 0.5) * 0.215]) : shut); }); } });
     const c = Math.cos(rot * DEG), n = Math.sin(rot * DEG); fill((t, a, h, b, rr, op) => R.put(t, x + a * c + b * n, h + 0.002, z - a * n + b * c, rot + (rr || 0), op));
   }
   const closetOps = (list) => list.map(([side, u]) => ({ side, a: u - 0.45, b: u + 0.45, y0: 0, y1: 2.05, s: null }));
@@ -351,13 +363,13 @@
     hd.add(K.bake(q)); hd.position.y = 1.34; o.add(hd); let end = null;
     R.fixture({ name: 'Binoculars', x, z, rot, obj: o, solid: false, pick: [0.24, 0.26, 0.4, 0, 1.3, 0.02], tip: 'E: look through',
       use(f) {
-        if (end || SC.player.seat) return; const cam = SC.camera, fov = cam.fov, pl = SC.player, d = document.createElement('div'); d.className = 'h1-scope'; d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;background:radial-gradient(circle 41vmin at calc(50% - 25vmin) 50%,transparent 97%,#000 100%),radial-gradient(circle 41vmin at calc(50% + 25vmin) 50%,transparent 97%,#000 100%);-webkit-mask-composite:source-in;background-blend-mode:normal';
+        if (end) { SC.stand(); return; } if (SC.player.seat) return; const cam = SC.camera, fov = cam.fov, pl = SC.player, d = document.createElement('div'); d.className = 'h1-scope'; d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;background:radial-gradient(circle 41vmin at calc(50% - 25vmin) 50%,transparent 97%,#000 100%),radial-gradient(circle 41vmin at calc(50% + 25vmin) 50%,transparent 97%,#000 100%);-webkit-mask-composite:source-in;background-blend-mode:normal';
         // two overlapping round holes: an SVG mask is the simplest way to cut both out of the black
         d.style.background = 'none'; d.innerHTML = '<svg width="100%" height="100%" viewBox="-100 -50 200 100" preserveAspectRatio="xMidYMid slice"><path fill="#000" fill-rule="nonzero" mask="url(#h1m)" d="M-400-400h800v800h-800z"/><mask id="h1m"><rect x="-400" y="-400" width="800" height="800" fill="#fff"/><circle cx="-24" r="36" fill="#000"/><circle cx="24" r="36" fill="#000"/></mask></svg>'; document.body.append(d);
         const [a, b] = front(f.rot, 0.12); hd.visible = false; let t = 0, y0 = null, p0 = 0;
         const off = SC.tick((dt) => { t += dt; const k = Math.min(1, t / 0.4); if (cam.fov !== fov + (15 - fov) * k) { cam.fov = fov + (15 - fov) * k; cam.updateProjectionMatrix(); } if (t < 0.45) return; if (y0 != null) { pl.yaw = y0 + (pl.yaw - y0) * 0.3; pl.pitch = p0 + (pl.pitch - p0) * 0.3; } y0 = pl.yaw; p0 = pl.pitch; hd.rotation.y = pl.yaw - f.rot * DEG + PI; });
         end = () => { off(); end = null; hd.visible = true; d.remove(); cam.fov = fov; cam.updateProjectionMatrix(); };
-        SC.sit(f.x + a, F + 1.5, f.z + b, -(180 - f.rot) * DEG + PI, { leave: () => end && end() }); SC.say('Look around with the mouse. Walk to step back.');
+        SC.sit(f.x + a, F + 1.5, f.z + b, -(180 - f.rot) * DEG + PI, { leave: () => end && end() }); SC.say('Look around. Walk or press E to stop.');
       } });
   }
 

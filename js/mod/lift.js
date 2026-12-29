@@ -254,6 +254,7 @@
     [[y0, 0, wz, mid], [TOP - y1, y1, wz, mid], [y1 - y0, y0, 0.12, N + 0.06], [y1 - y0, y0, 0.12, S - 0.06]].forEach(([h, y, w, z]) => K.box(back, 0.02, h, w, BACK + 0.01, y, z, wall));
     [y0, y1 - 0.012].forEach((y) => K.box(back, 0.012, 0.012, m1 - m0, BACK - 0.004, y, mid, bar)); [m0, m1].forEach((z) => K.box(back, 0.012, y1 - y0, 0.012, BACK - 0.004, y0, z, bar)); K.box(back, 0.012, 0.09, wz, BACK - 0.006, 0, mid, dk);
     [[N, -HW], [HW, S]].forEach(([a, b]) => K.box(g, 0.025, TOP, b - a, 0.05, 0, (a + b) / 2, wall)); K.box(g, 0.025, TOP - DH, HW * 2, 0.05, DH, 0, wall);
+    [[N, -HW - 0.02], [HW + 0.02, S]].forEach(([a, b]) => K.box(g, 0.003, DH + 0.04, b - a, -0.002, 0, (a + b) / 2, dk)); // behind the pocket of the door leaves: without it one sees out of the school beside a closed door
     [N + 0.006, S - 0.006].forEach((z) => K.box(g, wx, 0.09, 0.012, 0.06 + wx / 2, 0, z, dk)); K.box(g, 0.05, 0.006, HW * 2, 0.035, 0, 0, pl8);
     // ceiling with two light bars
     cab.lamp = new THREE.MeshStandardMaterial({ color: 0x9a9a98, emissive: 0xf6f8ff, emissiveIntensity: 0.95, roughness: 0.6 }); K.box(g, BACK, 0.05, wz + 0.04, BACK / 2, TOP, mid, K.mat('#d9d8d3', { rough: 0.5 })); [N + 0.42, S - 0.42].forEach((z) => { K.box(g, 1.1, 0.012, 0.2, 0.76, TOP - 0.012, z, pl8); K.box(g, 1.04, 0.006, 0.15, 0.76, TOP - 0.017, z, cab.lamp); });

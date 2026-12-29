@@ -58,13 +58,14 @@
     if (!r.obj) SC.promote(r); SC.unbody(r); r.x = p[0]; r.y = p[1]; r.z = p[2]; r.quat.set(p[3], p[4], p[5], p[6]).normalize(); r.obj.position.set(r.x, r.y, r.z); r.obj.quaternion.copy(r.quat);
     if (!r.room || r.room.id !== 'LOCKER') r.room = SC.roomAt(r.x, r.y + 0.2, r.z) || SC.OUT;
   }
+  const pinned = (r) => r.loosen || r.def.loosen || null; // a notice on the wall, a thing on a hook: fixed until somebody takes it, then it is loose for everybody
   const following = new Set();
   function unfollow(r) { r.follow = false; r.samples = null; r.moving = false; following.delete(r); }
   function follow(r, from) { r.owner = from; r.follow = true; r.sending = r.claimed = false; r.pending = 0; r.lastS = now(); r.samples = []; r.finT = -1; following.add(r); if (!r.obj) SC.promote(r); SC.unbody(r); }
   function letGoOf(r) { if (SC.held === r) { SC.drop(); r.netHeld = false; } }
 
   /* ---------- fixtures and things that are shared when used ---------- */
-  const SHARED = new Set(['Steel cabinet', 'Closet', 'Window', 'Fridge', 'Water tap', 'Tap', 'Leaking tap', 'Wash basin', 'Toilet', 'Flush', 'Urinal', 'Hand dryer', 'Mirror lamps', 'Desk lamp', 'Reading lamp', 'Lantern', 'Lamp test board', 'Stage light', 'Christmas lights',
+  const SHARED = new Set(['Steel cabinet', 'Closet', 'Window', 'Fridge', 'Water tap', 'Tap', 'Leaking tap', 'Wash basin', 'Toilet', 'Flush', 'Urinal', 'Hand dryer', 'Mirror lamps', 'Desk lamp', 'Reading lamp', 'Lantern', 'Lamp test board', 'Stage light', 'Smoke machine', 'Film projector', 'Overhead projector', 'Confetti cannon', 'Microwave', 'Globe', 'Model of the planets', 'Poster',
     'Desk drawer', 'Filing cabinet', 'Sample drawer', 'Tool drawer', 'Safe', 'Key cabinet', 'Old chest', 'Showcase', 'Curtains', 'Curtain', 'Curtain rope', 'Blackboard', 'Floor hatch', 'Folding wall', 'Trapdoor', 'Trapdoor lever', 'Fab lab', 'Office door',
     'Computer', 'Big screen', 'Television', 'Lectern', 'Bookshelf', 'Desk bell', 'School bell button', 'Lunch gong', 'Gong']);
   const SHARED_THINGS = new Set(['cupboard', 'monitor', 'tablet_keyboard', 'laptop', 'monitor_arm', 'pc_desktop', 'pc_tower', 'open_pc', 'magnifier_lamp', 'lattice_lamp', 'solder_station', 'solder_iron_stand', 'filter_unit', 'air_purifier', 'air_conditioner', 'reflow_oven', 'power_adapter_box']);
@@ -72,11 +73,12 @@
   const probe = (o) => (o.cells ? o.cells.map((q) => (q.open ? 'o' : 'c') + (q.locked ? 'l' : '') + (q.dig ? q.dig.join('') : '')).join('.') : o.isOpen ? (o.isOpen(0) ? 'o' : 'c') + (o.isOpen(1) ? 'o' : 'c') : null);
   function shareable(o) {
     if (!o || !o.nid) return false; if (o.kind === 'thing') return SHARED_THINGS.has(o.type) && !!o.def.use && (o.fixed || o.type === 'cupboard');
-    return !!o.use && !o.isDoor && !!(o.cells || o.isOpen || (typeof o.name === 'string' && SHARED.has(o.name)));
+    return !!o.use && !o.isDoor && !!(o.cells || o.isOpen || o.shared || (typeof o.name === 'string' && SHARED.has(o.name)));
   }
   net.shareable = shareable;
   let made = [], theirs = [];
-  const useLog = (ev, from) => { used.push([from, ev]); if (used.length > 400) used.shift(); };
+  const SHORT = new Set(['Smoke machine', 'Confetti cannon', 'Globe', 'Model of the planets', 'Desk bell', 'Gong', 'Lunch gong', 'School bell button']); // over in a moment: nothing for those who join later
+  const useLog = (ev, from) => { const o = byNid.get(ev[1]) || fixture(ev[1]); if (o && SHORT.has(o.name)) return; used.push([from, ev]); if (used.length > 400) used.shift(); };
   SC.netUse = function (o, a, run) {
     if (!shareable(o)) return run();
     const before = probe(o); if (before == null && SC.held) return run(); // using something with a full hand means something else there
@@ -123,7 +125,7 @@
   // Only what the game itself makes while playing: these, and the small loose things of the school (drawers, boxes and bags give them back).
   const SPAWNS = new Set(('apple backpack ball_small banana banana_peel bandage_roll book bottle calculator cap chalk cup drink_can en_sheet eraser_sponge extinguisher2 fl_brush fl_driver fl_hammer fl_keyring fl_pliers fl_print fl_tape fl_wrench fn_ball fn_balloon fn_cushion fn_plane folder glass_cup h1_picture h1_sheet juice_box kt_coin kt_cup lib_paper lift_duck lk_duck lk_musicbox lk_note lk_oldsandwich lk_squeaky lunch_tray mug notebook of_coin of_cup of_driver of_key of_letter of_page of_roller of_sheet of_stamp of_wrench paper_ball paper_football paper_plane paper_towel pen pencil_case phone plant_loose plant_pot ruler_set rubik sandwich scarf school_bag scissors st_bunny st_chicken st_crown st_flowers st_foil st_tophat stapler tape_roll tennis_ball textbook umbrella2 umbrella2_open water_bottle wc_towel xmas_bauble').split(' '));
   const BIG = { h1_picture: 1.6, h1_sheet: 1, fl_print: 0.6, fn_balloon: 0.9, fn_ball: 0.3 }; // sizes made up while playing
-  const PROPS = ['tx', 'c', 'v', 'i', 'n', 's', 'l', 'e', 't', 'f', 'live'], EXCLUDE = new Set(['key_fob', 'hydrant_nozzle', 'shard']), KEY = /^[A-Za-z0-9_]{1,12}$/, COLOR = /^#[0-9a-fA-F]{6}$/;
+  const PROPS = ['tx', 'c', 'v', 'i', 'n', 's', 'l', 'e', 't', 'f', 'live'], EXCLUDE = new Set(['key_fob', 'nuke_key', 'hydrant_nozzle', 'shard']), KEY = /^[A-Za-z0-9_]{1,12}$/, COLOR = /^#[0-9a-fA-F]{6}$/;
   const homes = new Map(), dims = (s) => [s.w, s.h, s.d].sort((a, b) => b - a);
   // how a type is at home: largest size, largest numbers, and whether it is a small loose thing
   function atHome(r) {
@@ -177,7 +179,7 @@
 
   /* ---------- what one person can do ---------- */
   // [a second, burst]: removing others' things, one's own, claiming, claiming far away (pushed by something), doors and uses, lights (a fire drill), shared states, new things, effects, map jumps, ignored messages
-  const RATE = { rm: [3, 15], own: [10, 60], claim: [15, 60], far: [2, 30], act: [5, 20], light: [10, 40], state: [40, 120], spawn: [10, 160], fx: [5, 20], jump: [1, 2], bad: [5, 150], fire: [2, 10] };
+  const RATE = { rm: [3, 15], own: [10, 60], claim: [15, 60], far: [2, 30], act: [5, 20], light: [10, 40], state: [40, 120], spawn: [10, 160], fx: [5, 20], jump: [1, 2], bad: [5, 150], fire: [2, 10], punch: [4, 8], hp: [8, 30] };
   function take(who, k) { const [rate, burst] = RATE[k], t = now(), bk = who.bk || (who.bk = {}), b = bk[k] || (bk[k] = [burst, t]); b[0] = Math.min(burst, b[0] + (t - b[1]) / 1000 * rate); b[1] = t; if (b[0] < 1) return false; b[0]--; return true; }
   let lenient = 0, alive = 0;
   function beat() { const t = now(); if (alive && t - alive > 2000) lenient = t + 2000; alive = t; } // after a stall of this computer everything arrives at once
@@ -206,7 +208,7 @@
   }
   const roster = () => [...players.values()].map((p) => [p.id, p.look, +p.host]);
   function addPlayer(id, lk, host) {
-    const p = { id, host, look: cleanLook(lk), pos: new THREE.Vector3(0, -100, 0), yaw: 0, pitch: 0, crouch: false, sit: false, away: false, held: null, speed: 0, room: null, samples: [], hitAt: 0, trail: [] };
+    const p = { id, host, look: cleanLook(lk), pos: new THREE.Vector3(0, -100, 0), yaw: 0, pitch: 0, crouch: false, sit: false, away: false, held: null, speed: 0, room: null, samples: [], hitAt: 0, trail: [], hp: 100 };
     players.set(id, p); emit('join', { player: p }); return p;
   }
   function removePlayer(id) {
@@ -242,12 +244,12 @@
   function fromGuestEvent(l, p, e) {
     const id = l.id, pass = (ev) => queue([id, ...ev], l), back = (ev) => [[hostId, ...ev]];
     switch (e[0]) {
-      case 'o': { const [, nid, held, pose] = e; if (!isNid(nid) || !(held === 0 || held === 1) || !isPose(pose)) return; const r = byNid.get(nid); if (!r || r.fixed) return;
+      case 'o': { const [, nid, held, pose] = e; if (!isNid(nid) || !(held === 0 || held === 1) || !isPose(pose)) return; const r = byNid.get(nid); if (!r || (r.fixed && !pinned(r))) return;
         if ((r.heldBy && r.heldBy !== id) || r === SC.held) { l.out.push([hostId, 'dn', nid, r === SC.held ? net.me : r.heldBy]); return; }
         const own = r.owner === id, close = near(p, r.x, r.y, r.z, 9);
         const ok = held ? close && near(p, pose[0], pose[1], pose[2], 9) && take(l, 'claim') : own ? take(l, 'claim') : Math.hypot(pose[0] - r.x, pose[1] - r.y, pose[2] - r.z) < 6 && (close ? take(l, 'claim') : near(p, r.x, r.y, r.z, 40) && take(l, 'far'));
         if (!ok) { const o = r.owner && r.owner !== id ? r.owner : net.me, L = back(['dn', nid, o]); if (o === net.me && !r.sending) L.push([hostId, 'f', nid, poseOf(r), 0]); return refused(l, L); }
-        claimed(r, id, held, pose); l.out.push([hostId, 'ok', nid]); pass(['o', nid, held, pose]); return; }
+        if (r.fixed) pinned(r)(r); claimed(r, id, held, pose); l.out.push([hostId, 'ok', nid]); pass(['o', nid, held, pose]); return; }
       case 'f': { const [, nid, pose, t] = e; const r = isNid(nid) && byNid.get(nid); if (!r || r.owner !== id || !isPose(pose) || !num(t, 0, 1e12)) return; final(r, pose, t); pass(['f', nid, pose, t]); return; }
       case 'n': { const [, nid, type, opts, pose] = e; if (typeof nid !== 'string' || !new RegExp('^' + id + '~\\d{1,7}$').test(nid) || !isPose(pose) || byNid.has(nid) || gone.has(nid)) return; const o = cleanOpts(type, opts); if (!o) return;
         l.spawned.forEach((k) => { if (gone.has(k)) l.spawned.delete(k); }); if (l.spawned.size >= 150 || !take(l, 'spawn')) return refused(l);
@@ -265,9 +267,12 @@
       case 'v': { const q = typeof e[1] === 'string' && states.get(e[1]); if (!q) return; let at = null; try { at = q.at && q.at(e[2]); } catch (x) { return; }
         if ((at && !near(p, at[0], at[1], at[2], 9)) || !take(l, 'state')) return refused(l, back(['v', e[1], q.get()]));
         if (setState2(e[1], e[2], id)) pass(['v', e[1], e[2]]); return; }
-      case 'g': { const [, nid, k] = e, r = isNid(nid) && byNid.get(nid); if (!r || !SC.fire || !(k === 0 || k === 1)) return; const h = p.held && byNid.get(p.held), tool = k ? 'lighter' : /^(extinguisher2|hydrant_nozzle)$/;
-        const ok = near(p, r.x, r.y, r.z, k ? 6 : 10) && (now() < lenient || !!h && (k ? h.type === tool : tool.test(h.type))) && r !== SC.held && !r.heldBy && take(l, 'fire') && fire(nid, k, 0);
+      case 'g': { const [, nid, k] = e, r = isNid(nid) && byNid.get(nid); if (!r || !SC.fire || !(k === 0 || k === 1)) return; const h = p.held && byNid.get(p.held);
+        const ok = near(p, r.x, r.y, r.z, k ? 6 : 10) && (!k || now() < lenient || !!h && h.type === 'lighter') && r !== SC.held && !r.heldBy && take(l, 'fire') && fire(nid, k, 0);
         if (!ok) return refused(l, back(['g', nid, SC.fire.list.has(r) ? 1 : 0])); pass(['g', nid, k]); return; }
+      case 'p': { const [, to, dx, dz] = e; if (!(to === 0 || isId(to)) || !num(dx, -1, 1) || !num(dz, -1, 1)) return; if (!take(l, 'punch')) return refused(l);
+        const v = to === 0 ? null : to === net.me ? pl : players.get(to); if (to && (!v || !(now() < lenient || p.trail.some((q) => now() - q[0] < 700 && Math.hypot(q[1] - v.pos.x, q[3] - v.pos.z) < 3.4 && Math.abs(q[2] - v.pos.y) < 2) || p.trail.length && Math.hypot(p.trail[p.trail.length - 1][1] - v.pos.x, p.trail[p.trail.length - 1][3] - v.pos.z) < 3.4))) return refused(l); punched(p, to, dx, dz); pass(['p', to, dx, dz]); return; }
+      case 'hp': if (!int(e[1], 0, 100) || !take(l, 'hp')) return refused(l); p.hp = e[1]; pass(['hp', e[1]]); return;
       case 'k': { if (!fobRec || !SC.keyfob || SC.keyfob.has()) return; if (!(near(p, fobRec.x, fobRec.y, fobRec.z, 5) && take(l, 'act'))) return refused(l); takeFob(id); pass(['k']); return; }
       case 'u': { const o = isNid(e[1]) && (byNid.get(e[1]) || fixture(e[1])); if (!o) return; if (!(near(p, o.x, o.y, o.z, 10) && take(l, 'act'))) return refused(l); if (replay(e, id)) { const ev = e.slice(0, 5); useLog(ev, id); pass(ev); } return; }
       case 'b': { if (!isBreak(e)) return; if (!(near(p, e[1], e[2], e[3], 40) && take(l, 'fx'))) return refused(l); breakHere(e); pass(e.slice(0, 7)); return; }
@@ -300,7 +305,7 @@
       if (r.gone || !r.nid) return; const pose = poseOf(r), holder = r === SC.held ? H : r.heldBy;
       if (holder) add(['o', r.nid, 1, pose], holder); else if (differs(pose, homeOf(r), 0.015) || r.owner) { const o = r.owner || H; add(['o', r.nid, 0, pose], o); if (!r.follow && !r.sending) add(['f', r.nid, pose, 0], o); }
     });
-    gone.forEach((nid) => add(['x', nid])); if (SC.fire) SC.fire.list.forEach((r) => { if (r.nid) add(['g', r.nid, 1, Math.round(r.burn.t)]); }); add(['e']); return L;
+    gone.forEach((nid) => add(['x', nid])); if (SC.fire) SC.fire.list.forEach((r) => { if (r.nid) add(['g', r.nid, 1, Math.round(r.burn.t)]); }); if (SC.fight && SC.fight.hp < 100) add(['hp', SC.fight.hp]); players.forEach((p) => { if (p.hp < 100) add(['hp', p.hp], p.id); }); add(['e']); return L;
   }
 
   /* ---------- the guest ---------- */
@@ -323,8 +328,8 @@
     // a drawer opened again here fills a moment later: keep what the host says about its things until then
     if ((e[0] === 'o' || e[0] === 'f' || e[0] === 'x') && isNid(e[1]) && e[1].indexOf('>') > 0 && !byNid.has(e[1]) && !gone.has(e[1])) { const w = waiting.get(e[1]) || []; if (w.length < 8 && waiting.size < 400) { w.push([from, e]); waiting.set(e[1], w); } note(e[1]); return; }
     switch (e[0]) {
-      case 'o': { const [, nid, held, pose] = e; const r = isNid(nid) && byNid.get(nid); if (!r || r.fixed || !(held === 0 || held === 1) || !isPose(pose)) return; note(nid);
-        if (from === net.me || r.pending > now()) return; if (r === SC.held) { if (!held) return; letGoOf(r); } claimed(r, from, held, pose); return; }
+      case 'o': { const [, nid, held, pose] = e; const r = isNid(nid) && byNid.get(nid); if (!r || (r.fixed && !pinned(r)) || !(held === 0 || held === 1) || !isPose(pose)) return; note(nid);
+        if (from === net.me || r.pending > now()) return; if (r.fixed) pinned(r)(r); if (r === SC.held) { if (!held) return; letGoOf(r); } claimed(r, from, held, pose); return; }
       case 'f': { const [, nid, pose, t] = e; const r = isNid(nid) && byNid.get(nid); if (r && r.owner === from && isPose(pose) && num(t, 0, 1e12)) final(r, pose, t); return; }
       case 'ok': { const r = isNid(e[1]) && byNid.get(e[1]); if (r) r.pending = 0; return; }
       case 'dn': { const r = isNid(e[1]) && byNid.get(e[1]); if (!r || !isId(e[2])) return; r.pending = 0; letGoOf(r); r.netHeld = false; follow(r, e[2]); r.heldBy = e[2]; return; }
@@ -334,6 +339,8 @@
       case 'i': if (int(e[1], 0, P.rooms.length - 1)) { note('i' + e[1]); setLit(e[1], !!e[2]); } return;
       case 'v': setState2(e[1], e[2], from); return;
       case 'g': if ((e[2] === 0 || e[2] === 1) && (e[3] === undefined || num(e[3], 0, 60))) fire(e[1], e[2], e[3] || 0); return;
+      case 'p': { const p = players.get(from); if (p && (e[1] === 0 || isId(e[1])) && num(e[2], -1, 1) && num(e[3], -1, 1)) punched(p, e[1], e[2], e[3]); return; }
+      case 'hp': { const p = players.get(from); if (p && int(e[1], 0, 100)) p.hp = e[1]; return; }
       case 'k': takeFob(from); return;
       case 'u': replay(e, from); return;
       case 'b': if (isBreak(e)) breakHere(e); return;
@@ -439,9 +446,14 @@
     });
   }
   function sendHit(to, dx, dz, power) { if (isHost()) links.forEach((q) => { if (q.id === to) q.out.push([net.me, 'h', to, r3(dx), r3(dz), power]); }); else say(['h', to, r3(dx), r3(dz), power]); }
+  // punches and health (js/mod/fight.js). to = id of the friend, 0 = into the air
+  net.punch = (to, dx, dz) => { if (live() && synced) say(['p', to || 0, r3(dx), r3(dz)]); };
+  net.hp = (v) => { if (live() && synced) say(['hp', v]); };
+  net.emitHit = (p) => emit('hit', { player: p, power: 0.45 });
+  function punched(p, to, dx, dz) { if (to === net.me) hitMe(p, dx, dz, 0.35, true); else if (to && players.get(to)) emit('hit', { player: players.get(to), power: 0.45 }); emit('punch', { player: p, me: to === net.me }); }
   let hitAt = -1e9;
-  function hitMe(from, dx, dz, power) {
-    if (now() - hitAt < 1000) return; hitAt = now(); const d = Math.hypot(dx, dz) || 1;
+  function hitMe(from, dx, dz, power, often) {
+    if (!often && now() - hitAt < 1000) return; hitAt = now(); const d = Math.hypot(dx, dz) || 1;
     pl.vel.x += dx / d * (1 + 2.5 * power); pl.vel.z += dz / d * (1 + 2.5 * power); SC.sound('drop', { at: [pl.pos.x, pl.pos.y + 1.2, pl.pos.z], vol: 0.35 });
     if (!SC.reduced && !pl.seat) SC.animate(0.5, (k) => { pl.roll = Math.sin(k * 18) * (1 - k) * 0.06 * (0.4 + power); }, () => { pl.roll = 0; });
     emit('hit', { player: null, from, power }); // I was hit
@@ -543,7 +555,7 @@
     for (const [k, q] of states) if (JSON.stringify(q.get()) !== q.start) return 'state ' + k; return '';
   }
   net.changed = changed;
-  const version = () => 'mp2.' + P.rooms.length + '.' + P.cuts.length + '.' + ((window.SC_LAYOUT && window.SC_LAYOUT.saved) || '') + '.' + SC.fixtures.filter((f) => f.nid && f.nid.indexOf('>') < 0).length;
+  const version = () => 'mp4.' + P.rooms.length + '.' + P.cuts.length + '.' + ((window.SC_LAYOUT && window.SC_LAYOUT.saved) || '') + '.' + SC.fixtures.filter((f) => f.nid && f.nid.indexOf('>') < 0).length;
   // the school must be complete first; it is furnished faster while somebody waits for it
   function whenReady(me, go) {
     if (furnished) return go(); if (wasPlaying === undefined) wasPlaying = SC.playing; SC.playing = false;

@@ -258,6 +258,9 @@
     const xm = lights.map((l) => { const m = bulbs(l); R.add(m, 0, 0, 0); return m.material; }), names = ['off', 'on', 'twinkling', 'slow glow']; let mode = 2;
     const paint = (a, b) => { xm[0].color.setScalar(a); xm[1].color.setScalar(b); };
     function cycle() { mode = (mode + 1) % 4; SC.say('Christmas lights: ' + names[mode]); sayAt('switch', 11.6, 1.3, 0.4, 0.5); if (mode < 2) paint(mode || 0.12, mode || 0.12); }
+    if (SC.friends && SC.friends.sync) SC.friends.sync('xmas', () => [mode, spots.map((s) => (s.on ? s.c : 0))], (v) => { // the lights and the baubles are the same for everybody
+      if (!Array.isArray(v) || v.length !== 2 || !Number.isInteger(v[0]) || v[0] < 0 || v[0] > 3 || !Array.isArray(v[1]) || v[1].length !== spots.length || !v[1].every((c) => c === 0 || (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)))) return false;
+      if (mode !== v[0]) { mode = v[0]; if (mode < 2) paint(mode || 0.12, mode || 0.12); } v[1].forEach((c, i) => { const s = spots[i]; if (!c) { if (s.on) hang(i, false); } else if (!s.on || s.c !== c) { s.c = c; hang(i, true); } }); return true; });
     { const g = new THREE.Group(); K.box(g, 0.085, 0.085, 0.02, 0, 0, 0.01, K.mat('#efeeea', { rough: 0.4 })); K.box(g, 0.05, 0.05, 0.012, 0, 0.0175, 0.018, K.mat('#efeeea', { rough: 0.4 })); still(g, 11.1, 1.25, 0.352); R.fixture({ name: 'Christmas lights', x: 11.1, y: 1.25, z: 0.352, boxes: [[0.1, 0.1, 0.03, 0, -0.005, 0.015]], tip: 'E: off, on, twinkle, glow', use: cycle }); }
 
     /* ----- television ----- */

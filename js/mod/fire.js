@@ -7,7 +7,7 @@
   const lead = () => !SC.net || SC.net.state !== 'guest'; // who decides what the fire does next
 
   /* ---------- what burns ---------- */
-  const NEVER = /^(key_fob|lighter|hydrant_nozzle|shard|cupboard|extinguisher2|fire_extinguisher)$|stone|concrete|brick/, WET = /water_bottle|juice|aquarium/;
+  const NEVER = /^(key_fob|nuke_key|lighter|hydrant_nozzle|shard|cupboard|extinguisher2|fire_extinguisher)$|stone|concrete|brick/, WET = /water_bottle|juice|aquarium/;
   const secs = (r) => clamp(5 + 4.5 * Math.sqrt(r.mass || 0.2), 6, 32);
   // something that cannot fall stands on it: it would hang in the air
   function carries(r) {
@@ -49,6 +49,7 @@
   /* ---------- ash on the floor ---------- */
   const piles = []; let ashGeo = null, ashMat = null, ashN = 0;
   function ash(r) {
+    if (r.room && r.room.kind === 'lift') return; // the floor there drives away
     const y = SC.floorAt(r.x, r.z, r.y + 0.1, 0.3); if (!(y > -50)) return;
     if (!ashGeo) {
       ashGeo = new THREE.CircleGeometry(1, 20); ashGeo.rotateX(-Math.PI / 2); const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), q = g.createRadialGradient(64, 64, 6, 64, 64, 62); q.addColorStop(0, 'rgba(18,16,15,.95)'); q.addColorStop(0.55, 'rgba(38,35,33,.75)'); q.addColorStop(1, 'rgba(50,47,45,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128);
@@ -82,7 +83,7 @@
   SC.on('remove', (r) => { if (!r.burn) return; if (burning.delete(r)) { if (!lead()) { ash(r); const s = pl.seat; if (s && s.rec === r) SC.stand(); SC.wakeNear(r); } SC.sound('crumble', { at: [r.x, r.y, r.z], vol: 0.2 }); } if (r.burn.mats) r.burn.mats.forEach((q) => q.c.dispose()); });
 
   /* ---------- how it spreads ---------- */
-  let spreadT = 0;
+  let spreadT = 0, crackT = 0;
   function spread() {
     for (const r of [...burning]) {
       const f = r.burn; if (f.gen >= GEN || f.t < f.dur * 0.3 || f.t > f.dur * 0.9 || burning.size >= MAX - 6 || rnd() > 0.35) continue; // room for more lighters
@@ -105,7 +106,8 @@
         f.q += dt * (34 + 90 * Math.min(1, area)) * big * share; const px = () => r.x + (rnd() - 0.5) * w * 0.8, pz = () => r.z + (rnd() - 0.5) * d * 0.8;
         while (f.q > 1) { f.q--; flame(px(), r.y + h * sh * (0.15 + 0.8 * rnd()), pz(), clamp(0.13 + area * 0.5, 0.13, 0.48) * (0.5 + big / 2)); if (rnd() < 0.04) spark(px(), r.y + h * 0.7, pz()); }
         f.sq += dt * (3 + 5 * Math.min(1, area)) * share; while (f.sq > 1) { f.sq--; smoke(px(), r.y + h * sh + 0.15, pz(), 0.16 + area * 0.25, top(r)); }
-        f.snd -= dt; if (f.snd <= 0) { f.snd = 0.12 + rnd() * 0.5; SC.sound('crackle', { at: [r.x, r.y, r.z], vol: 0.1 + 0.25 * Math.min(1, area) }); }
+        f.snd -= dt; if (f.snd <= 0 && SC.time > crackT && Math.hypot(r.x - pl.pos.x, r.z - pl.pos.z) < 16) { crackT = SC.time + 0.09; // many fires together do not need more sounds than a few
+          f.snd = 0.12 + rnd() * 0.5; SC.sound('crackle', { at: [r.x, r.y, r.z], vol: 0.1 + 0.25 * Math.min(1, area) }); }
       }
       if (boss) { spreadT += dt; if (spreadT > 0.5) { spreadT = 0; spread(); } }
     }
@@ -140,5 +142,7 @@
   // two on the white desk in the fab lab office, beside the key fob
   const O = P.byId['G-LABO']; SC.fill('G-LABO', (R) => { [[37.8, 8.36, 20, '#d8332b'], [37.68, 8.62, -35, '#2f7fd0']].forEach(([x, z, rot, main]) => R.put('lighter', x - O.x0, 0.842 - O.y, z - O.z0, rot, { colors: { main } })); }, 99);
 
-  SC.fire = { list: burning, set, burns, douse, piles };
+  // a small flame and smoke on the floor, only to look at (js/mod/nuke.js)
+  const puff = (x, y, z) => { flame(x, y + 0.05, z, 0.12 + rnd() * 0.12); if (rnd() < 0.3) smoke(x, y + 0.2, z, 0.25, 0); if (rnd() < 0.25) spark(x, y + 0.1, z); };
+  SC.fire = { list: burning, set, burns, douse, piles, puff };
 })();

@@ -113,7 +113,7 @@
     const at = [c.x, c.y0 + 1, c.z];
     if (c.locked) { SC.sound('knock', { at, n: 2 }); SC.say(c.lockText || 'Locked'); SC.emit('knock', c); return; }
     c.opened = !c.opened; if (c.stop) c.stop(); const k0 = c.k, k1 = c.opened ? 1 : 0; SC.sound(c.opened ? 'door' : 'doorclose', { at, look: c.look }); SC.emit('door', c);
-    let t = 0; const dur = c.look === 'blast' ? 1.8 : 0.55, off = SC.tick((dt) => { const was = c.k, t1 = Math.min(1, t + dt / dur); setDoor(c, k0 + (k1 - k0) * t1 * t1 * (3 - 2 * t1)); if (SC.doorStuck(c.leaves)) { setDoor(c, was); return; } t = t1; if (t >= 1) { off(); c.stop = null; } }); c.stop = off;
+    let t = 0, jam = 0; const dur = c.look === 'blast' ? 1.8 : 0.55, off = SC.tick((dt) => { const was = c.k, t1 = Math.min(1, t + dt / dur); setDoor(c, k0 + (k1 - k0) * t1 * t1 * (3 - 2 * t1)); if (SC.doorStuck(c.leaves)) { const me = squeeze() > 0.06; setDoor(c, was); jam += dt; if (k1 && me && jam > 0.5) { off(); c.stop = null; useDoor(c); } return; } /* it opens onto the player, who is caught in a corner: back again */ t = t1; if (t >= 1) { off(); c.stop = null; } }); c.stop = off;
   }
   // Somebody stands where the leaf goes: the player, or a friend (his place on this computer). The door waits, so nobody ends up inside a closed door.
   SC.doorStuck = (leaves) => squeeze() > 0.06 || !!(SC.net && SC.net.players) && [...SC.net.players.values()].some((p) => leaves.some((f) => (f.cols || []).some((o) => { if (o.y + o.hy < p.pos.y + 0.3 || o.y - o.hy > p.pos.y + 1.5) return false; const dx = p.pos.x - o.x, dz = p.pos.z - o.z; return Math.abs(dx * o.c - dz * o.s) < o.hx + 0.14 && Math.abs(dx * o.s + dz * o.c) < o.hz + 0.14; })));
@@ -198,7 +198,7 @@
   let stepD = 0, bob = 0, eyeNow = 1.65, camOff = 0;
   SC.jump = () => { if (pl.seat) { SC.stand(); return; } if (pl.ground) { pl.vy = 3.4; pl.ground = false; pl.pos.y += 0.01; } };
   SC.teleport = (x, y, z, yaw) => { if (SC.remoteUse) return; SC.stand(); pl.pos.set(x, y, z); pl.vel.set(0, 0, 0); pl.vy = 0; pl.ground = true; if (yaw != null) pl.yaw = yaw; needT = 0; visDue = true; eyeNow = pl.eye; };
-  SC.sit = (x, y, z, yaw, o) => { if (SC.remoteUse) return; if (!pl.seat) pl.back = pl.pos.clone(); pl.seat = Object.assign({ x, y, z, yaw }, o); pl.seatT = 0; if (yaw != null) turnTo(yaw); SC.sound('sit', { at: [x, y, z], vol: 0.4 }); };
+  SC.sit = (x, y, z, yaw, o) => { if (SC.remoteUse) return; const was = pl.seat; if (!was) pl.back = pl.pos.clone(); else { pl.seat = null; if (was.leave) was.leave(); } /* from one seat to the next: the first one is free again */ pl.seat = Object.assign({ x, y, z, yaw }, o); pl.seatT = 0; if (yaw != null) turnTo(yaw); SC.sound('sit', { at: [x, y, z], vol: 0.4 }); };
   SC.stand = () => { if (SC.remoteUse || !pl.seat) return; const s = pl.seat; pl.seat = null; if (pl.back) { pl.pos.x = pl.back.x; pl.pos.z = pl.back.z; pl.pos.y = pl.back.y; } if (s.leave) s.leave(); };
   function turnTo(yaw) { const a = pl.yaw, d = Math.atan2(Math.sin(yaw - a), Math.cos(yaw - a)); SC.animate(0.35, (k) => { pl.yaw = a + d * k; }); }
   SC.look = (dx, dy, s) => { pl.yaw -= dx * s; pl.pitch = clamp(pl.pitch - dy * s, -1.5, 1.5); };
@@ -233,18 +233,20 @@
   SC.drop = () => { if (SC.remoteUse) return null; const r = letGo(); if (r && r.b) { r.b.velocity.scale(0.15, r.b.velocity); r.b.angularVelocity.set(0, 0, 0); } return r; };
   SC.throwHeld = function (p) { const r = letGo(); if (!r || !r.b) return; const v = (3 + 13 * p) / Math.sqrt(1 + r.mass / 6), b = r.b; vA.set(0, 0, -1).applyQuaternion(SC.camera.quaternion); b.velocity.set(vA.x * v + pl.vel.x * 0.7, vA.y * v + 0.9 + 0.7 * p, vA.z * v + pl.vel.z * 0.7); const s = (r.def.round === 'ball' ? -3 : 2 + 5 * p) / Math.sqrt(1 + r.mass / 3); b.angularVelocity.set(vA.z * s, 0, -vA.x * s); r.thrown = { x: r.x, y: r.y, z: r.z, t: SC.time }; SC.sound('throw', { vol: 0.25 + 0.4 * p }); SC.emit('throw', r, p); };
   function carry() { const r = held, b = r.b, s = r.size; if (!b) return; vA.set(0, 0, -1).applyQuaternion(SC.camera.quaternion); const dist = 0.42 + Math.max(s.w, s.d) * 0.62 + s.h * 0.12 - charge * 0.12; vB.copy(SC.camera.position).addScaledVector(vA, dist); vB.y -= 0.17 + Math.min(0.5, s.h * 0.4); vB.y = Math.max(vB.y, pl.pos.y + s.h / 2 + 0.03); vB.x -= b.position.x; vB.y -= b.position.y; vB.z -= b.position.z; if (vB.length() > 2.4) { SC.drop(); return; } vB.multiplyScalar(14); const L = vB.length(); if (L > 10) vB.multiplyScalar(10 / L); b.velocity.set(vB.x + pl.vel.x, vB.y, vB.z + pl.vel.z); qA.setFromAxisAngle(Y, pl.yaw + relYaw + (r.spin || 0)); qB.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w).invert(); qA.multiply(qB); if (qA.w < 0) qA.set(-qA.x, -qA.y, -qA.z, -qA.w); const a = 2 * Math.acos(clamp(qA.w, -1, 1)), k = Math.sqrt(1 - qA.w * qA.w); if (k > 1e-3) b.angularVelocity.set(qA.x / k * a * 10, qA.y / k * a * 10, qA.z / k * a * 10); else b.angularVelocity.set(0, 0, 0); }
-  SC.press = () => { if (held) { charging = true; charge = 0; return; } const a = SC.pick(); if (a && SC.canGrab(a.ref)) SC.grab(a.ref); else if (a && a.ref) SC.use(); };
+  const stunned = () => (SC.fight && SC.fight.down) || (SC.nuke && SC.nuke.away); // knocked out, or looking at the school from outside
+  SC.press = () => { if (stunned()) return; if (held) { charging = true; charge = 0; return; } const a = SC.pick(); if (SC.fight && SC.fight.press(a)) return; if (a && SC.canGrab(a.ref)) SC.grab(a.ref); else if (a && a.ref) SC.use(); };
   SC.release = () => { if (charging && held) SC.throwHeld(charge < 0.12 ? 0.3 : charge); charging = false; charge = 0; };
   // E: use what is held if it can be used, otherwise what is in front
   SC.use = function () {
+    if (stunned()) return;
     const a = SC.pick(), r = a && a.ref;
     const run = (o, u) => { if (SC.netUse) SC.netUse(o, a, u); else u(); SC.emit('use', o, a); }; // net.js shares some of these
-    if (r && r.heldBy) return;
+    if (r && r.heldBy) return; if (r && !held && r.burn && r.burn.on) { SC.say('Careful, it is burning!'); return; }
     if (r && r.kind === 'fixture' && r.use) { run(r, () => r.use(r, a)); return; }
     if (held) { if (held.def.useHeld) { held.def.useHeld(held, a); SC.emit('use', held, a); } else SC.drop(); return; }
     if (!r) return; if (r.kind === 'thing') { if (r.def.use) run(r, () => r.def.use(r, a)); else if (SC.canGrab(r)) SC.grab(r); }
   };
-  SC.tipFor = function (a) { const r = a && a.ref; if (!held && r && r.heldBy) return { name: r.name, tip: 'Somebody is holding this' }; if (held) { const u = held.def.useHeld ? (held.def.heldTip || 'E: use') + ', ' : ''; return { name: held.name, tip: u + 'hold the button to throw, Q: put down', held: true }; } if (!r) return null; const f = (t) => (typeof t === 'function' ? t(r, a) : t); if (r.kind === 'fixture') { const t = f(r.tip); return r.use || t ? { name: f(r.name), tip: t || 'E: use' } : null; } const g = SC.canGrab(r), t = f(r.def.tip); if (!g && !r.def.use) return null; return { name: r.name, tip: [r.def.use ? t || 'E: use' : null, g ? 'click: pick up' : null].filter(Boolean).join(', ') }; };
+  SC.tipFor = function (a) { const r = a && a.ref; if (!held && r && r.heldBy) return { name: r.name, tip: 'Somebody is holding this' }; if (!held && r && r.burn && r.burn.on) return { name: r.name, tip: 'It is burning!' }; if (held) { const u = held.def.useHeld ? (held.def.heldTip || 'E: use') + ', ' : ''; return { name: held.name, tip: u + 'hold the button to throw, Q: put down', held: true }; } if (!r) return null; const f = (t) => (typeof t === 'function' ? t(r, a) : t); if (r.kind === 'fixture') { const t = f(r.tip); return r.use || t ? { name: f(r.name), tip: t || 'E: use' } : null; } const g = SC.canGrab(r), t = f(r.def.tip); if (!g && !r.def.use) return null; return { name: r.name, tip: [r.def.use ? t || 'E: use' : null, g ? 'click: pick up' : null].filter(Boolean).join(', ') }; };
 
   /* ---------- filling the rooms ---------- */
   const fills = {}; // room id -> [fn]

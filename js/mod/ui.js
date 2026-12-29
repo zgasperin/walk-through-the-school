@@ -168,6 +168,7 @@
 #ui .tag{position:absolute;left:0;top:0;pointer-events:none;padding:5px 12px;border-radius:9px;background:#fff;color:#17191c;font-size:15px;font-weight:600;white-space:nowrap}
 #ui .key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:#dfe3e7;grid-column:2}
 #ui .key i{display:inline-block;width:14px;height:14px;margin-right:6px;border-radius:4px;vertical-align:-2px}
+@media (max-height:480px) and (min-width:560px){#ui .start .in{flex-flow:row wrap;justify-content:flex-start;align-content:flex-start;align-items:center;gap:10px 12px}#ui .start .in>*{flex:0 0 100%}#ui .start h1{font-size:26px}#ui .start .lead{display:none}#ui .start .in>.big,#ui .start .in>.quiet{flex:0 1 auto;align-self:center;margin:0}}
 @media (max-height:480px) and (min-width:600px){#ui .veil.full{padding:0}#ui .map{height:100%;border-radius:0;border:0;grid-template:auto 1fr/230px 1fr;gap:8px 12px;padding:calc(8px + var(--st)) calc(12px + var(--sr)) calc(8px + var(--sb)) calc(12px + var(--sl))}#ui .side{grid-row:2}#ui .key{display:none}}
 @media (max-width:820px) and (min-height:481px),(max-width:599px){#ui .veil.full{padding:0}#ui .map{height:100%;border-radius:0;border:0;padding:calc(12px + var(--st)) calc(12px + var(--sr)) calc(12px + var(--sb)) calc(12px + var(--sl));grid-template:auto auto 1fr auto/1fr;gap:10px}#ui .side{grid-row:auto;position:relative}#ui .key{grid-column:auto;gap:2px 12px}
  #ui .rooms{position:absolute;z-index:2;left:0;right:0;top:54px;max-height:46vh;background:#1b1e22;border:1px solid var(--l);border-radius:12px;box-shadow:0 12px 30px rgb(0 0 0/.5)}#ui .map.nolist .rooms{display:none}#ui .map .seg{order:3;width:100%;flex-wrap:nowrap}#ui .map .seg .b{flex:1;padding:8px 4px;font-size:15px}}
@@ -236,6 +237,7 @@
   SC.tick(() => {
     const c = SC.charge; if (c !== lastC) { lastC = c; pow.classList.toggle('on', c > 0.02); bar.style.transform = `scaleX(${c})`; }
     if (touch && lastHeld !== SC.held) { lastHeld = SC.held; pDrop.hidden = !lastHeld; pThrow.textContent = lastHeld ? 'Throw' : 'Pick up'; }
+    if (touch && !lastHeld && SC.fight) { const t = SC.fight.target(SC.aim) ? 'Punch' : 'Pick up'; if (pThrow.textContent !== t) pThrow.textContent = t; }
   });
 
   /* ---------- panels and pause ---------- */
@@ -272,8 +274,8 @@
   const keyLists = new Set();
   function controls(full) {
     const L = touch ? [[['Left side'], 'drag to walk'], [['Right side'], 'drag to look around'], [['Tap'], 'pick up, or use the thing in the middle'], [['Hold Throw'], 'throw harder'], [['Use'], 'open doors, press buttons, sit down']]
-      : [[['W', 'A', 'S', 'D'], 'walk'], [['Mouse'], 'look around'], [['E'], 'use: doors, switches, chairs'], [['Click'], 'pick up; hold and let go to throw'], [['M'], 'map, go to any room'], [['Esc'], 'menu']];
-    if (full && !touch) L.splice(1, 5, [['Mouse'], 'look around'], [['E'], 'use the thing in the middle: open doors, press buttons, sit down'], [['Click'], 'pick up a thing'], [['Hold click'], 'throw what you hold; longer is harder'], [['Q'], 'put it down gently'], [['F'], 'the same as click'], [['Space'], 'jump, stand up'], [['Shift'], 'run'], [['C'], 'crouch'], [['M', 'Tab'], 'map'], [['H'], 'this help'], [['Esc'], 'menu']);
+      : [[['W', 'A', 'S', 'D'], 'walk'], [['Mouse'], 'look around'], [['E'], 'use: doors, switches, chairs'], [['Click'], 'pick up; hold and let go to throw; with empty hands: punch'], [['M'], 'map, go to any room'], [['Esc'], 'menu']];
+    if (full && !touch) L.splice(1, 5, [['Mouse'], 'look around'], [['E'], 'use the thing in the middle: open doors, press buttons, sit down'], [['Click'], 'pick up a thing, or punch with empty hands'], [['Hold click'], 'throw what you hold; longer is harder'], [['Q'], 'put it down gently'], [['F'], 'the same as click'], [['Space'], 'jump, stand up'], [['Shift'], 'run'], [['C'], 'crouch'], [['M', 'Tab'], 'map'], [['H'], 'this help'], [['Esc'], 'menu']);
     if (full && !touch && !SC.helpLines) [['L', 'torch'], ['G', 'choose a gadget'], ['R', 'use the gadget, or pull a far thing to you'], ['V', 'hold: slow motion'], ['T', 'target board'], ['B', 'hold: blow up a balloon']].forEach((h) => { if (SC.keyMap && SC.keyMap['Key' + h[0]]) L.push([[h[0]], h[1]]); }); // keys of js/mod/fun.js
     if (full) (SC.helpLines || []).forEach((h) => L.push([[].concat(h[0]).map(String), String(h[1])]));
     return L;

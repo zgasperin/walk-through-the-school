@@ -70,10 +70,10 @@
   }
 
   /* ---------- sheets that can be pulled off, thrown and pinned up again ---------- */
-  const unpin = (rec) => { // a fixed sheet becomes a loose one and jumps into the hand
+  const loosen = (rec) => { // a fixed sheet becomes a loose one
     if (rec.fixed) { if (rec.b) { SC.world.removeBody(rec.b); rec.b = null; } rec.fixed = false; SC.sound('paper', { at: [rec.x, rec.y, rec.z] }); }
-    SC.grab(rec);
   };
+  const unpin = (rec) => { loosen(rec); SC.grab(rec); }; // and jumps into the hand
   function pinUp(rec, a) {
     const o = a && a.col, p = a && a.point;
     if (o && (!a.ref || a.ref.fixed || a.ref.kind === 'fixture')) {
@@ -86,7 +86,7 @@
     }
     SC.drop();
   }
-  const sheet = (label, size) => ({ label, size, fixed: true, mass: 0.15, props: { v: 1 }, tip: 'E: pull off', heldTip: 'E: pin to the wall', use: unpin, useHeld: pinUp, build(g, w, h, d, S, p) { paper(g, w, h, 0, h / 2, d / 2, p.v); paper(g, w, h, 0, h / 2, -d / 2, 0, [0, PI, 0]); } });
+  const sheet = (label, size) => ({ label, size, fixed: true, mass: 0.15, props: { v: 1 }, tip: 'E: pull off', heldTip: 'E: pin to the wall', use: unpin, loosen, useHeld: pinUp, build(g, w, h, d, S, p) { paper(g, w, h, 0, h / 2, d / 2, p.v); paper(g, w, h, 0, h / 2, -d / 2, 0, [0, PI, 0]); } });
   SC.type('notice_sheet', sheet('Notice', [0.24, 0.34, 0.012])); SC.type('brochure', sheet('Brochure', [0.17, 0.24, 0.012]));
   SC.type('paper_towel', { label: 'Paper towel', size: [0.15, 0.07, 0.14], colors: { main: '#e9e6dc' }, mass: 0.15, build(g, w, h, d, S) { const m = S('main', { rough: 1 }); K.box(g, w * 0.7, h * 0.5, d * 0.7, 0, 0, 0, m, { rot: [0.1, 0.4, 0.2] }); K.box(g, w * 0.55, h * 0.5, d * 0.75, 0.01, h * 0.4, 0, m, { rot: [0.4, 1, -0.3] }); } });
   // list of [u, y of the lower edge, picture]

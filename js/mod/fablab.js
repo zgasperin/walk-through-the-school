@@ -719,7 +719,7 @@
       if (o.t === 'robot_arm') return; // stands in the lab as a moving fixture
       const room = o.p[0] < -0.2 ? OFF : o.p[2] < 7.15 ? LAB : ANX, r = SC.put(o.t, X(o.p[2]), o.p[1], Z(o.p[0]), (((o.r + 90) % 360) + 360) % 360, { size: o.s, colors: o.c, props: o.t === 'printer_open' || o.t === 'printer_mini' || o.t === 'printer_tower' ? Object.assign({ live: true }, o.q) : o.q, name: o.n, finish: o.f, fixed: o.k || o.h ? true : undefined }, room);
       if (!r) return; all.push(r); by.get(room).push(r);
-      if (o.h && !o.k && !(SC.types[o.t] || {}).fixed) { r.hangs = true; r.def = Object.assign({}, r.def, { tip: 'E: take it down', use: (q) => { if (SC.held) return; unhang(q); SC.grab(q); }, hit: (q, v) => { if (v > 4.5 && q.hangs) { unhang(q); wake(q); } } }); }
+      if (o.h && !o.k && !(SC.types[o.t] || {}).fixed) { r.hangs = true; r.loosen = () => unhang(r); r.def = Object.assign({}, r.def, { tip: 'E: take it down', use: (q) => { if (SC.held) return; unhang(q); SC.grab(q); }, hit: (q, v) => { if (v > 4.5 && q.hangs) { unhang(q); wake(q); } } }); }
     });
     const at = atlas(all); by.forEach((l, room) => { room.pending = (room.pending || []).filter((r) => !l.includes(r)); batch(room, l, at); }); stats.atlas = [at.n, at.H]; stats.things = all.length;
   }

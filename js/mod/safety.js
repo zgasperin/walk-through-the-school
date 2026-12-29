@@ -166,7 +166,7 @@
   function toLocal(rec, x, z) { const a = rec.rot * DEG, c = Math.cos(a), s = Math.sin(a), dx = x - rec.x, dz = z - rec.z; return [dx * c - dz * s, dx * s + dz * c]; }
   let sayT = 0; const say = (t, gap) => { if (gap && SC.time < sayT) return; sayT = SC.time + (gap || 0); SC.say(t); };
   function swallow(rec, o) {
-    if (!o || o.kind !== 'thing' || o.fixed || o.gone || o === SC.held || !o.b || (o.data.noBin || 0) > SC.time) return;
+    if (!o || o.kind !== 'thing' || o.fixed || o.gone || o === SC.held || !o.b || (o.data.noBin || 0) > SC.time || (o.def && o.def.keep)) return;
     const q = o.b.position, [x, z] = toLocal(rec, q.x, q.z), h = rec.size.h, w = rec.size.w; if (q.y < rec.y + h * 0.74 || Math.abs(x) > w / 2 + 0.06 || Math.abs(z) > rec.size.d / 2 + 0.12) return;
     if (Math.max(o.size.w, o.size.h, o.size.d) > 0.46 || o.mass > 5) { say(o.name + ': too big for the bin', 3); return; }
     const i = clamp(Math.round(x / (w * 0.317)) + 1, 0, 2), k = (rec.it.props.order || 'bgy')[i], hit = WASTE.find((l) => l[0].test(o.type)), kind = hit ? hit[1] : 'general waste', want = hit ? hit[2] : 'g';
@@ -221,7 +221,7 @@
     f.out = true; f.nz.visible = false; SC.sound('metal', { at: w, vol: 0.5 }); say('Water on! E puts the hose back');
     const mesh = new THREE.InstancedMesh(K.geo('safety:hose', () => new THREE.CylinderGeometry(0.017, 0.017, 1, 7, 1, true)), K.mat('#d8d4c6', { rough: 0.8 }), SEG); mesh.frustumCulled = false; SC.scene.add(mesh); hose = { f, r, mesh, q: 0, s: 0, fT: 0, far: 7, loose: 0 }; hose.off = SC.tick(flow);
   }
-  function stow(rec, quiet) { if (!hose || hose.r !== rec) { SC.remove(rec); return; } const h = hose; hose = null; h.off(); SC.scene.remove(h.mesh); h.mesh.dispose(); SC.remove(rec); h.f.out = false; h.f.nz.visible = true; SC.sound('metal', { at: [h.f.x, h.f.y, h.f.z], vol: 0.4 }); if (!quiet) say('The hose is back on its reel'); spin(h.f, -1.2); }
+  function stow(rec, quiet) { if (!hose || hose.r !== rec) { SC.remove(rec); return; } const h = hose; hose = null; h.off(); SC.scene.remove(h.mesh); h.mesh.dispose(); SC.remove(rec); h.f.out = false; h.f.nz.visible = true; SC.sound('metal', { at: [h.f.x, h.f.y, h.f.z], vol: 0.4 }); if (!quiet) say('The hose is back on its reel'); spin(h.f, -1.2); if (h.f.follow) h.f.follow(); }
   const spin = (f, turns) => { const a = f.reel.rotation.z; SC.animate(0.9, (k) => { f.reel.rotation.z = a + turns * k * PI * 2; }); };
   const vA = V(), vB = V(), qS = new THREE.Quaternion(), UP = V(0, 1, 0);
   function flow(dt) {
@@ -236,6 +236,12 @@
   }
 
   /* ================= fixtures ================= */
+  // Playing with friends: a red box is open or shut, full or empty for everybody. v = [open, empty]. Whoever holds the hose keeps the door open until it is back.
+  function together(q, swing, fill) {
+    q.follow = () => { if (!q.wish || q.busy || q.out) return; const w = q.wish; q.wish = null; if (fill) fill(q, !!w[1]); if (!!q.open !== !!w[0]) swing(q, !!w[0]); };
+    if (SC.friends && SC.friends.sync && q.nid) SC.friends.sync('box:' + q.nid, () => q.wish || [+!!(q.busy ? q.to : q.open), +!!q.empty], (v) => { if (!Array.isArray(v) || v.length !== 2 || !v.every((b) => b === 0 || b === 1)) return false; q.wish = v; q.follow(); return true; });
+    return q;
+  }
   const H = 0.74, HD = 0.27, HY = 1.0; // hydrant cabinet
   function hydrant(R, still, x, z, rot, o) {
     const w = o.w || 0.7, s = sub(still, x, 0, z, rot), t = 0.018, red = C('red');
@@ -248,9 +254,9 @@
     const door = model('hd' + w, (q) => { K.box(q, w, H, 0.022, -w / 2, 0, 0.011, red); K.box(q, w - 0.05, 0.004, 0.004, -w / 2, 0.02, 0.023, C('dred')); if (w > 1) { K.box(q, 0.006, H, 0.004, -w + 0.36, 0, 0.022, C('dred')); K.cyl(q, 0.024, 0.016, -w + 0.31, H * 0.55, 0.026, C('black'), { axis: 'z', seg: 14 }); } const kx = w > 1 ? -w + 0.42 : -w + 0.07; K.cyl(q, 0.026, 0.018, kx, H * 0.46, 0.027, C('black'), { axis: 'z', seg: 14 }); K.box(q, 0.008, 0.032, 0.008, kx, H * 0.46 - 0.016, 0.036, C('steel')); art(q, 'H', 0.13, 0.13, w > 1 ? -0.42 : -w * 0.55, H * (w > 1 ? 0.2 : 0.5), 0.0235); art(q, 'note', 0.07, 0.085, kx + 0.02, H * 0.86, 0.0235); });
     const hinge = new THREE.Group(); hinge.position.set(w / 2, 0, HD); hinge.add(door); g.add(hinge, reel, nz); reel.visible = nz.visible = false;
     const shut = [[w, H, HD + 0.02, 0, 0, (HD + 0.02) / 2]], open = [[w, H, HD * 0.8, 0, 0, HD * 0.4], [0.05, H, w, w / 2 + 0.05, 0, HD + w / 2 + 0.01]];
-    const f = R.fixture({ name: 'Fire hydrant', x, y: HY, z, rot, obj: g, boxes: shut, depth: HD, reel, nz, tip: (q, a) => (q.busy ? '' : !q.open ? 'E: open' : q.out ? 'E: put the hose back' : a && a.local && a.local.z > HD + 0.04 ? 'E: close' : 'E: take the hose'),
-      use(q, a) { if (q.busy) return; if (q.out) { stow(hose.r); return; } if (!q.open) { swing(q, true); return; } if (a && a.local && a.local.z > HD + 0.04) swing(q, false); else takeNozzle(q); }, hit: (q, r, v) => SC.sound('metal', { at: [q.x, q.y, q.z], vol: clamp(v / 9, 0.1, 0.8) }) });
-    function swing(q, on) { q.busy = true; if (on) reel.visible = nz.visible = true; SC.sound('metal', { at: [q.x, q.y, q.z], vol: 0.4 }); SC.animate(0.6, (k) => { hinge.rotation.y = (on ? k : 1 - k) * 1.72; }, () => { q.busy = false; q.open = on; q.setBoxes(on ? open : shut); if (!on) reel.visible = nz.visible = false; }); }
+    const f = together(R.fixture({ name: 'Fire hydrant', x, y: HY, z, rot, obj: g, boxes: shut, depth: HD, reel, nz, tip: (q, a) => (q.busy ? '' : !q.open ? 'E: open' : q.out ? 'E: put the hose back' : a && a.local && a.local.z > HD + 0.04 ? 'E: close' : 'E: take the hose'),
+      use(q, a) { if (q.busy) return; if (q.out) { stow(hose.r); return; } if (!q.open) { swing(q, true); return; } if (a && a.local && a.local.z > HD + 0.04) swing(q, false); else takeNozzle(q); }, hit: (q, r, v) => SC.sound('metal', { at: [q.x, q.y, q.z], vol: clamp(v / 9, 0.1, 0.8) }) }), (q, on) => swing(q, on));
+    function swing(q, on) { q.busy = true; q.to = on; if (on) reel.visible = nz.visible = true; SC.sound('metal', { at: [q.x, q.y, q.z], vol: 0.4 }); SC.animate(0.6, (k) => { hinge.rotation.y = (on ? k : 1 - k) * 1.72; }, () => { q.busy = false; q.open = on; if (q.follow) SC.after(0.01, q.follow); q.setBoxes(on ? open : shut); if (!on) reel.visible = nz.visible = false; }); }
     return f;
   }
 
@@ -262,14 +268,14 @@
     hinge.position.set(-BW / 2, 0, D0); hinge.add(door); const tank = model('tank', drawTank); tank.position.set(0, 0.03, D0 * 0.72); tank.visible = false; g.add(hinge, tank);
     const shut = [[BW, BH, BD, 0, 0, BD / 2]], open = [[BW, BH, D0, 0, 0, D0 / 2], [0.1, BH, BW, -BW / 2 - 0.05, 0, D0 + BW / 2 + 0.01]], onDoor = (a) => a && a.local && a.local.z > D0 + 0.07;
     const mine = () => SC.held && SC.held.type === 'extinguisher2';
-    function swing(q, on, then) { q.busy = true; if (on) tank.visible = !q.empty; SC.sound('plastic', { at: [q.x, q.y, q.z], vol: 0.5 }); SC.animate(0.4, (k) => { hinge.rotation.y = -(on ? k : 1 - k) * 1.75; }, () => { q.busy = false; q.open = on; q.setBoxes(on ? open : shut); if (!on) tank.visible = false; if (then) then(); }); }
+    function swing(q, on, then) { q.busy = true; q.to = on; if (on) tank.visible = !q.empty; SC.sound('plastic', { at: [q.x, q.y, q.z], vol: 0.5 }); SC.animate(0.4, (k) => { hinge.rotation.y = -(on ? k : 1 - k) * 1.75; }, () => { q.busy = false; q.open = on; if (q.follow) SC.after(0.01, q.follow); q.setBoxes(on ? open : shut); if (!on) tank.visible = false; if (then) then(); }); }
     function put(q) { SC.remove(SC.held); q.empty = false; tank.visible = true; SC.sound('metal', { at: [q.x, q.y, q.z], vol: 0.4 }); say('Refilled and hung up again'); }
-    return R.fixture({ name: 'Fire extinguisher box', x, y: BY, z, rot, obj: g, boxes: shut, tip: (q, a) => (q.busy ? '' : mine() && q.empty ? 'E: hang it back' : !q.open ? 'E: open' : q.empty || onDoor(a) ? 'E: close' : 'E: take the extinguisher'),
+    return together(R.fixture({ name: 'Fire extinguisher box', x, y: BY, z, rot, obj: g, boxes: shut, tip: (q, a) => (q.busy ? '' : mine() && q.empty ? 'E: hang it back' : !q.open ? 'E: open' : q.empty || onDoor(a) ? 'E: close' : 'E: take the extinguisher'),
       use(q, a) {
         if (q.busy) return; if (mine()) { if (!q.empty) { say('This box already has one'); return; } if (q.open) put(q); else swing(q, true, () => { if (mine()) put(q); }); return; }
         if (!q.open) { swing(q, true); return; } if (q.empty || onDoor(a)) { swing(q, false); return; } if (SC.held) { say('Put down what you are holding first'); return; }
         const p = world(q, 0, 0.1, 0.42), r = SC.spawn('extinguisher2', p[0], p[1], p[2], { rot: pl().yaw / DEG }); if (!r) return; q.empty = true; tank.visible = false; SC.grab(r); say('Hold E to spray');
-      } });
+      } }), swing, (q, e) => { q.empty = e; tank.visible = !!q.open && !e; });
   }
 
   function soap(R, still, x, z, rot) {
@@ -299,9 +305,9 @@
     const s = sub(still, x, 0, z, rot), y = 1.3, w = 0.4, h = 0.32, d = 0.13, t = 0.012, m = C('white'); K.box(s, w, h, 0.01, 0, y, 0.005, m); K.box(s, w, t, d, 0, y, d / 2, m); K.box(s, w, t, d, 0, y + h - t, d / 2, m); K.box(s, w, 0.008, d - 0.02, 0, y + 0.15, d / 2 - 0.01, m); [-1, 1].forEach((k) => K.box(s, t, h, d, k * (w / 2 - t / 2), y, d / 2, m)); art(s, 'cross', 0.17, 0.17, 0, 1.92, 0.006);
     const g = new THREE.Group(), stuff = model('aid', (q) => { K.box(q, 0.13, 0.09, 0.07, -0.11, 0.013, 0.05, C('blue')); K.box(q, 0.1, 0.06, 0.07, 0.03, 0.013, 0.05, C('lgrey')); K.cyl(q, 0.026, 0.1, 0.13, 0.063, 0.05, C('brass'), { seg: 10 }); K.box(q, 0.16, 0.05, 0.08, 0.08, 0.159, 0.05, C('green')); K.box(q, 0.11, 0.075, 0.06, -0.11, 0.159, 0.05, C('yellow')); }), hinge = new THREE.Group(), door = model('aidd', (q) => { K.box(q, w, h, 0.014, w / 2, 0, 0.007, m); art(q, 'cross', 0.2, 0.2, w / 2, h / 2, 0.0155); K.box(q, 0.02, 0.05, 0.014, w - 0.02, h / 2 - 0.025, 0.018, C('steel')); });
     hinge.position.set(-w / 2, 0, d); hinge.add(door); stuff.visible = false; g.add(hinge, stuff); const shut = [[w, h, d + 0.015, 0, 0, d / 2]], open = [[w, h, d, 0, 0, d / 2], [0.03, h, w, -w / 2 - 0.02, 0, d + w / 2]]; let left = 4; const onDoor = (a) => a && a.local && a.local.z > d + 0.04;
-    const swing = (q, on) => { q.busy = true; if (on) stuff.visible = true; SC.sound('metal', { at: [q.x, q.y, q.z], vol: 0.3 }); SC.animate(0.45, (k) => { hinge.rotation.y = -(on ? k : 1 - k) * 1.65; }, () => { q.busy = false; q.open = on; q.setBoxes(on ? open : shut); if (!on) stuff.visible = false; }); };
-    return R.fixture({ name: 'First-aid box', x, y, z, rot, obj: g, boxes: shut, tip: (q, a) => (q.busy ? '' : !q.open ? 'E: open' : onDoor(a) || !left ? 'E: close' : 'E: take a bandage'),
-      use(q, a) { if (q.busy) return; if (!q.open) { swing(q, true); return; } if (onDoor(a) || !left) { swing(q, false); return; } if (SC.held) { say('Put down what you are holding first'); return; } left--; const p = world(q, 0, 0.15, 0.3), r = SC.spawn('bandage_roll', p[0], p[1], p[2], {}); if (r) SC.grab(r); say(left ? 'One bandage. Luckily nobody is hurt' : 'That was the last bandage'); } });
+    const swing = (q, on) => { q.busy = true; q.to = on; if (on) stuff.visible = true; SC.sound('metal', { at: [q.x, q.y, q.z], vol: 0.3 }); SC.animate(0.45, (k) => { hinge.rotation.y = -(on ? k : 1 - k) * 1.65; }, () => { q.busy = false; q.open = on; if (q.follow) SC.after(0.01, q.follow); q.setBoxes(on ? open : shut); if (!on) stuff.visible = false; }); };
+    return together(R.fixture({ name: 'First-aid box', x, y, z, rot, obj: g, boxes: shut, tip: (q, a) => (q.busy ? '' : !q.open ? 'E: open' : onDoor(a) || !left ? 'E: close' : 'E: take a bandage'),
+      use(q, a) { if (q.busy) return; if (!q.open) { swing(q, true); return; } if (onDoor(a) || !left) { swing(q, false); return; } if (SC.held) { say('Put down what you are holding first'); return; } left--; const p = world(q, 0, 0.15, 0.3), r = SC.spawn('bandage_roll', p[0], p[1], p[2], {}); if (r) SC.grab(r); say(left ? 'One bandage. Luckily nobody is hurt' : 'That was the last bandage'); } }), swing);
   }
 
   /* ================= evacuation plans ================= */

@@ -25,9 +25,9 @@
   const poses = [], before = [], gone = [], shared = new Map();
   const isRider = (v) => v === 0 || (typeof v === 'string' && /^p\d{1,6}$/.test(v));
   // get() / set(value, from, reset) like SC.net.share; on joining a room everything goes back to the start first
-  function sync(key, get, set) {
+  function sync(key, get, set, at) {
     if (!SC.net || !SC.net.share) return;
-    shared.set(key, { set, start: JSON.stringify(get()) }); SC.net.share(key, get, (v, from) => set(v, from, false));
+    shared.set(key, { set, start: JSON.stringify(get()) }); SC.net.share(key, get, (v, from) => set(v, from, false), at);
   }
   // may this sender take or give back something that 'cur' is using? Only the host decides; guests take what the host passes on.
   const mayUse = (v, cur, from) => isRider(v) && (!SC.net || SC.net.state !== 'host' || ((!cur || cur === from) && (!v || v === from)));
@@ -154,17 +154,19 @@
     return { mesh, bones };
   }
   let mat = null;
-  const material = () => mat || (mat = SC.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 })));
+  const whole = (m) => { m.userData.whole = true; return m; }; // no holes in people (core/world.js, ruin)
+  const material = () => mat || (mat = SC.patch(whole(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }))));
 
   /* ---------- name tag: a picture that is always the same size on the screen ---------- */
-  function paintTag(a, look, away) {
+  function paintTag(a, look, away, hp) {
     const c = a.canvas, g = c.getContext('2d'), text = a.name, font = '700 36px system-ui,"Segoe UI",sans-serif', small = '600 26px system-ui,"Segoe UI",sans-serif';
     g.font = font; const w1 = g.measureText(text).width; g.font = small; const w2 = away ? g.measureText('Away').width + 16 : 0, w = Math.ceil(w1 + w2 + 44);
-    c.width = w; c.height = 60; g.fillStyle = 'rgba(14,16,19,.9)'; const r = 28;
+    c.width = w; c.height = 84; g.fillStyle = 'rgba(14,16,19,.9)'; const r = 28;
     g.beginPath(); g.moveTo(r + 2, 2); g.arcTo(w - 2, 2, w - 2, 58, r); g.arcTo(w - 2, 58, 2, 58, r); g.arcTo(2, 58, 2, 2, r); g.arcTo(2, 2, w - 2, 2, r); g.fill();
     g.textBaseline = 'middle'; g.font = font; g.fillStyle = COLOURS[int(look.colour, 8)][2]; g.fillText(text, 22, 32);
     if (away) { g.font = small; g.fillStyle = '#c9ced4'; g.fillText('Away', 22 + w1 + 16, 32); }
-    if (a.tex) a.tex.dispose(); a.tex = new THREE.CanvasTexture(c); a.tex.encoding = THREE.sRGBEncoding; a.tex.minFilter = THREE.LinearFilter; a.tex.generateMipmaps = false; a.tag.material.map = a.tex; a.tag.material.needsUpdate = true; a.aspect = w / 60;
+    g.fillStyle = 'rgba(14,16,19,.9)'; g.fillRect(18, 62, w - 36, 18); g.fillStyle = hp <= 30 ? '#e2503f' : hp <= 60 ? '#e0a020' : '#45c46a'; g.fillRect(21, 65, (w - 42) * hp / 100, 12); // health
+    if (a.tex) a.tex.dispose(); a.tex = new THREE.CanvasTexture(c); a.tex.encoding = THREE.sRGBEncoding; a.tex.minFilter = THREE.LinearFilter; a.tex.generateMipmaps = false; a.tag.material.map = a.tex; a.tag.material.needsUpdate = true; a.aspect = w / 84;
   }
 
   /* ---------- the friends in the school ---------- */
@@ -270,6 +272,7 @@
     }
     a.t += dt; const breath = Math.sin(a.t * 1.7);
     if (a.hit > 0) { a.hit = Math.max(0, a.hit - dt); const e = Math.sin(PI * (1 - a.hit / 0.6)) * a.power; o.lean += e * 0.45; o.hx += e * 0.3; o.lz -= e * 0.8; o.rz += e * 0.8; o.ls += e * 0.6; o.rs += e * 0.6; }
+    if (a.punch > 0) { a.punch = Math.max(0, a.punch - dt); const e = Math.sin(PI * clamp(1 - a.punch / 0.34, 0, 1)); if (a.left) { o.ls += (1.5 - o.lean - o.ls) * e; o.le += (0.05 - o.le) * e; o.lz += 0.18 * e; } else { o.rs += (1.5 - o.lean - o.rs) * e; o.re += (0.05 - o.re) * e; o.rz -= 0.18 * e; } o.lean -= 0.12 * e; }
     const b = a.bones, hr = clamp(wrap(yaw - a.yaw), -1.3, 1.3);
     b[3].position.set(REST[3][0], REST[3][1] - REST[1][1], 0); b[5].position.set(REST[5][0], REST[5][1] - REST[1][1], 0);
     b[0].position.y = o.hip; b[1].rotation.x = o.lean; b[1].position.y = walk > 0.5 ? 0 : breath * 0.004;
@@ -296,7 +299,7 @@
       if (!a) { a = make(p); avs.set(id, a); snap = true; a.born = a.pop ? 0 : 1; }
       const look = p.look || {}, key = [look.animal, look.colour, look.skin].join();
       if (key !== a.key) { a.key = key; a.mesh.geometry = geoOf(look); }
-      a.name = name(look, id); const tk = key + !!p.away + a.name; if (tk !== a.tagKey) { a.tagKey = tk; paintTag(a, look, !!p.away); }
+      a.name = name(look, id); const hp = p.hp == null ? 100 : p.hp, tk = key + !!p.away + a.name + Math.ceil(hp / 5); if (tk !== a.tagKey) { a.tagKey = tk; paintTag(a, look, !!p.away, hp); }
       let o = null; for (const f of poses) if ((o = f(p))) break; o = o || {};
       const q = { pos: a.at || (a.at = new THREE.Vector3()), yaw: o.yaw != null ? o.yaw : p.yaw, pitch: p.pitch, speed: o.speed != null ? o.speed : p.speed, sit: o.sit != null ? o.sit : p.sit, crouch: p.crouch && !o.sit, away: p.away, held: p.held, stand: o.stand, seat: 0 };
       q.pos.set(o.x != null ? o.x : p.pos.x, o.y != null ? o.y : p.pos.y, o.z != null ? o.z : p.pos.z);
@@ -312,7 +315,7 @@
       if (a.hidden) { a.hidden = false; snap = true; } a.root.visible = true;
       const hip = animate(a, q, dt, snap);
       if (o.yaw != null) a.yaw = o.yaw; else if (p.held != null) a.yaw = p.yaw;
-      a.turn.rotation.y = a.yaw;
+      a.turn.rotation.order = 'YXZ'; a.turn.rotation.y = a.yaw; a.down = (a.down || 0) + ((hp === 0 ? 1 : 0) - (a.down || 0)) * Math.min(1, dt * 9); a.turn.rotation.x = a.down * PI / 2; a.turn.position.y = a.down * 0.17; // knocked out: on the back
       if (a.born < 1) a.born = Math.min(1, a.born + dt / 0.3);
       const s = a.born < 1 ? Math.max(0.01, 1 + 2.4 * Math.pow(a.born - 1, 3) + 1.4 * Math.pow(a.born - 1, 2)) : 1; a.turn.scale.setScalar(s);
       // name tag
@@ -321,10 +324,10 @@
       // somebody inside the own head is not drawn
       const at = a.root.position, near = Math.hypot(at.x - cam.x, cam.y - clamp(cam.y, at.y, at.y + hip + 0.85), at.z - cam.z), solid = clamp((near - 0.5) / 0.4, 0, 1);
       a.turn.visible = solid > 0.01;
-      if (solid < 1) { if (!a.ghost) a.ghost = SC.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, transparent: true })); a.ghost.opacity = solid; a.mesh.material = a.ghost; } else a.mesh.material = material();
+      if (solid < 1) { if (!a.ghost) a.ghost = SC.patch(whole(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, transparent: true }))); a.ghost.opacity = solid; a.mesh.material = a.ghost; } else a.mesh.material = material();
       a.seeWait -= dt; if (a.seeWait <= 0 || snap) { a.seeWait = 0.25; a.see = d < 26 && (lineFree(cam, p.pos.x, p.pos.y + top + 0.05, p.pos.z) || lineFree(cam, p.pos.x, p.pos.y + top - 0.45, p.pos.z)); }
       const fade = clamp((25 - d) / 5, 0, 1); a.tag.visible = a.see && fade > 0 && near >= 0.9; a.tag.material.opacity = fade;
-      const px = (innerWidth < 500 || H < 500 ? 21 : 26) * (d > 15 ? 15 / d : 1), sy = 2 * px / (H * proj); a.tag.scale.set(sy * a.aspect, sy, 1);
+      const px = (innerWidth < 500 || H < 500 ? 21 : 26) * (d > 15 ? 15 / d : 1), sy = 2.8 * px / (H * proj); a.tag.scale.set(sy * a.aspect, sy, 1);
       a.reach.length = 0;
       if (o.reach) { a.root.updateMatrixWorld(true); hands(a, o.reach); } else if (p.held != null && a.held && !a.held.gone) grip(a, a.held);
       a.root.updateMatrixWorld(true);
@@ -378,6 +381,7 @@
       if (performance.now() - since < 1500) return; // those who were there already
       SC.say(name(p.look, p.id) + (e.type === 'join' ? ' joined' : ' left')); SC.sound(e.type === 'join' ? 'friend_in' : 'friend_out', { vol: 0.7 });
       if (e.type === 'join' && p.pos && SC.scene && !avs.has(p.id)) { const a = make(p); a.born = 0; a.pop = true; avs.set(p.id, a); }
+    } else if (e.type === 'punch') { const a = avs.get(p.id); if (a) { a.punch = 0.34; a.left = !a.left; if (!e.me) SC.sound('throw', { at: [p.pos.x, p.pos.y + 1.2, p.pos.z], vol: 0.25 }); }
     } else if (e.type === 'hit') { const a = avs.get(p.id); if (a) { a.hit = 0.6; a.power = 0.35 + 0.65 * clamp(+e.power || 0, 0, 1); } }
   });
 

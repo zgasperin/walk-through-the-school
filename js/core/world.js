@@ -11,7 +11,7 @@
   for (let i = 3; i < light.length; i += 4) light[i] = 255;
   const ltex = new THREE.DataTexture(light, NX, NZ * 3, THREE.RGBAFormat);
   ltex.minFilter = ltex.magFilter = THREE.LinearFilter; ltex.needsUpdate = true;
-  const U = (SC.uniforms = { scL: { value: ltex }, scGain: { value: 1 }, scSun: { value: 1 } });
+  const U = (SC.uniforms = { scL: { value: ltex }, scGain: { value: 1 }, scSun: { value: 1 }, scRuin: { value: 0 } });
   // second program variant for materials with a surface pattern (userData.surf): reads the array texture of lib/surfaces.js
   let sfU = null;
   function surfShader(s) {
@@ -32,6 +32,37 @@
           float m = max(dot(T, T), dot(B, B));
           if (m > 1e-24 && sfL >= 0.0) { vec2 k = (sfS.gb * 255.0 - 128.0) / 127.0 * sfB[int(sfL)]; normal = normalize(normal - (T * k.x + B * k.y) * inversesqrt(m)); } }`);
   }
+  /* The ruin after the secret button (js/mod/nuke.js): holes with glowing edges in walls and ceilings, everything dark and dusty. Only while it is
+     needed: a shader that can leave out dots is slower. scRuin 0..1 = how broken. Materials with userData.whole (players, hands) stay whole. */
+  let ruined = false, blots = null;
+  const broken = (m) => !m.userData.whole && (m.userData.ruin || (ruined && !m.userData.fine));
+  function blotTex() { // soft spots that repeat without a seam
+    if (blots) return blots; const n = 128, d = new Uint8Array(n * n * 4), r = SC.rng(19), g = [4, 9, 22].map((k) => ({ k, v: Array.from({ length: k * k }, () => r()) })), sm = (t) => t * t * (3 - 2 * t);
+    const at = (q, x, y) => { const a = x * q.k, b = y * q.k, X = Math.floor(a), Y = Math.floor(b), u = sm(a - X), w = sm(b - Y), h = (i, j) => q.v[(j % q.k) * q.k + i % q.k]; return (h(X, Y) * (1 - u) + h(X + 1, Y) * u) * (1 - w) + (h(X, Y + 1) * (1 - u) + h(X + 1, Y + 1) * u) * w; };
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = at(g[0], x / n, y / n) * 0.55 + at(g[1], x / n, y / n) * 0.3 + at(g[2], x / n, y / n) * 0.15, o = (y * n + x) * 4; d[o] = d[o + 1] = d[o + 2] = Math.round(v * 255); d[o + 3] = 255; }
+    blots = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); blots.wrapS = blots.wrapT = THREE.RepeatWrapping; blots.minFilter = blots.magFilter = THREE.LinearFilter; blots.needsUpdate = true; return blots;
+  }
+  function ruinShader(s) {
+    s.uniforms.scBlot = { value: blotTex() };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float scRuin; uniform sampler2D scBlot;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        vec3 rn = cross(dFdx(scW), dFdy(scW)); float rF = step(0.6 * length(rn), abs(rn.y)), rL = 9.0;
+        vec2 ru = mix(vec2(scW.x + scW.z, scW.y), scW.xz, rF);
+        float rV = texture2D(scBlot, ru * 0.115 + scW.y * 0.013 * rF).r * 0.72 + texture2D(scBlot, ru * 0.47 + 0.3).r * 0.28;
+        if (rF < 0.5 || cameraPosition.y < scW.y) rL = mix(1.05, 0.56 - 0.04 * rF, scRuin);
+        if (rV > rL) discard;`)
+      .replace(/(vec3 outgoingLight = [^;]*;)/, '$1\n outgoingLight = outgoingLight * mix(vec3(1.0), vec3(0.62, 0.5, 0.42) * (0.55 + 0.6 * rV), scRuin) + vec3(1.0, 0.3, 0.05) * smoothstep(rL - 0.03, rL, rV) * scRuin;');
+  }
+  SC.ruin = (on) => { if (ruined === on) return; ruined = on; const seen = new Set(); SC.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { if (m.userData && m.userData.sc && !m.userData.whole && !m.userData.ruin && !m.userData.fine && !seen.has(m)) { seen.add(m); m.needsUpdate = true; } }); }); };
+  // The graphics card needs a moment for every new kind of material: SC.ruinWarm() prepares the next one (one for each kind the school uses now, broken
+  // and whole), so that neither the bang nor the way back stops the picture. Returns false when all are ready. They are kept for the next time.
+  let kinds = null; const ready = new Set();
+  SC.ruinWarm = () => {
+    if (!kinds) { kinds = []; const P2 = SC.renderer.properties, seen = new Set(); SC.scene.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh || !o.material || o.userData.warm) return; [].concat(o.material).forEach((m) => { if (!m.userData.sc || m.userData.whole || m.userData.ruin) return; const p = P2 && P2.get(m).currentProgram; if (!p || seen.has(p.cacheKey) || ready.has(p.cacheKey)) return; seen.add(p.cacheKey); kinds.push([o, m, p.cacheKey, 'ruin'], [o, m, p.cacheKey, 'fine']); }); }); }
+    if (SC.warmed) SC.warmed.visible = false; const k = kinds.shift(); if (!k) { kinds = null; return false; }
+    const [o, m, key, how] = k, c = m.clone(); c.userData = m.userData.surf == null ? {} : { surf: m.userData.surf }; c.userData[how] = true; patch(c); ready.add(key);
+    const w = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, c, 1) : new THREE.Mesh(o.geometry, c); if (o.isInstancedMesh && o.instanceColor) w.setColorAt(0, new THREE.Color(1, 1, 1)); w.userData.warm = true; w.frustumCulled = false; w.matrixAutoUpdate = false; w.matrix.makeScale(0, 0, 0); w.matrixWorld.copy(w.matrix); SC.scene.add(w); SC.warmed = w; return true;
+  };
   function patch(m) {
     if (!m || m.userData.sc || !(m.isMeshStandardMaterial || m.isMeshPhongMaterial || m.isMeshLambertMaterial)) return m;
     m.userData.sc = true;
@@ -52,8 +83,9 @@
             return texture2D(scL, vec2(g.x / ${NX}.0, (g.y + l * ${NZ}.0) / ${NZ * 3}.0)).rgb * 2.0 * scGain; }`)
         .replace(/vec3 outgoingLight = ([^;]*?)\s*\+\s*totalEmissiveRadiance;/, 'vec3 outgoingLight = ($1) * scLight() + totalEmissiveRadiance;');
       if (sf) { surfShader(s); s.fragmentShader = s.fragmentShader.replace(/(vec3 outgoingLight = [^;]*;)/, '$1\n{ float h = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (h > 0.6) outgoingLight *= (0.6 + 0.4 * (1.0 - exp((0.6 - h) / 0.4))) / h; }'); } // bright whites keep their detail
+      if (broken(m)) ruinShader(s);
     };
-    m.customProgramCacheKey = () => (sf ? 'sc-sf' : 'sc');
+    m.customProgramCacheKey = () => (sf ? 'sc-sf' : 'sc') + (broken(m) ? '-ruin' : '');
     return m;
   }
   SC.patch = patch;
@@ -201,7 +233,9 @@
   /* ---------- rooms ---------- */
   const inside = (r, x, z, e) => x > r.x0 - (e || 0) && x < r.x1 + (e || 0) && z > r.z0 - (e || 0) && z < r.z1 + (e || 0);
   const roomsAt = { B: [], G: [], F: [] }; P.rooms.forEach((r) => roomsAt[r.L].push(r));
-  SC.roomAt = function (x, y, z) { let best = null; for (const r of P.rooms) if (inside(r, x, z, 0.12) && y > r.y - 0.7 && y < r.y + r.h + 0.25 && (!best || r.y > best.y)) best = r.notch && r.notch.has(x, z) ? P.byId[r.notch.to] : r; return best; }; // notch: a corner that belongs to the neighbour
+  // a closet in the wall belongs to the corridor it opens to: {x0,x1,z0,z1,y,room} (halls1.js)
+  const nooks = (P.nooks = []);
+  SC.roomAt = function (x, y, z) { let best = null; for (const n of nooks) if (x > n.x0 && x < n.x1 && z > n.z0 && z < n.z1 && y > n.y - 0.3 && y < n.y + 2.3) return n.room; for (const r of P.rooms) if (inside(r, x, z, 0.12) && y > r.y - 0.7 && y < r.y + r.h + 0.25 && (!best || r.y > best.y)) best = r.notch && r.notch.has(x, z) ? P.byId[r.notch.to] : r; return best; }; // notch: a corner that belongs to the neighbour
   const OUT = (SC.OUT = { id: 'OUT', name: 'Outside', outdoor: true, links: [], x0: -60, z0: -90, x1: 100, z1: 110, y: -0.05, h: 40, lampPos: [] });
   const cutBox = (c, a) => c.x1 > a[0] && c.x0 < a[2] && c.z1 > a[1] && c.z0 < a[3];
   // a cut opens a wall only if it passes through its face; a cut that only ends at the wall would slice a strip off the corner
