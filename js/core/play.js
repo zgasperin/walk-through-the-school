@@ -285,6 +285,7 @@
     P.rooms.forEach((r) => { if (r.inst && r.props.visible && r.draw) r.inst.forEach((m) => { m.visible = frustum.intersectsBox(m.userData.box); }); });
     loose.forEach((r) => { if (r.obj) r.obj.visible = r === held || (r.room === SC.OUT ? !!SC.OUT.draw : r.room.draw > 1) || r.moving; });
     if (SC.preRender) SC.preRender(); // js/mod/hands.js
+    if (SC.cull) SC.cull(cam); // js/core/cull.js
     SC.renderer.render(SC.scene, cam);
   };
 

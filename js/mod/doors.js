@@ -254,7 +254,7 @@
         (f.inBatch = f.inBatch || []).push((shut) => { if (shut) idx.set(own, i0); else idx.fill(0, i0, i0 + own.length); ia.needsUpdate = true; });
       });
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ia); if (sf) g.setAttribute('sfU', new THREE.BufferAttribute(sf, 3)); g.computeBoundingSphere();
-      const me = new THREE.Mesh(g, b.mat); me.matrixAutoUpdate = false; SC.scene.add(me); b.mesh = me; b.list = null; batches.push(b);
+      const me = new THREE.Mesh(g, b.mat); me.matrixAutoUpdate = false; SC.scene.add(me); (SC.sharedParts = SC.sharedParts || []).push(me); b.mesh = me; b.list = null; batches.push(b);
     });
     SC.plan.cuts.forEach((c) => (c.leaves || []).forEach((f) => { // the core moves a leaf through setBoxes, so that is where the two drawings change places
       let was = null; const x0 = f.x, z0 = f.z, swap = () => { const shut = !(c.k > 0.0005) && Math.abs(f.x - x0) + Math.abs(f.z - z0) < 1e-4; /* sliding doors move without c.k */ if (shut === was) return; was = shut; f.obj.visible = !shut; f.inBatch.forEach((b) => b(shut)); }, sb = f.setBoxes; f.setBoxes = (l) => { sb(l); swap(); }; swap();

@@ -366,7 +366,7 @@
   // Glass, frames and thresholds of all openings, merged per room to keep the number of draw calls low
   function mergeTrim() {
     const by = new Map(); P.cuts.forEach((c) => { const r = c.a === OUT ? c.b : c.a; if (!by.has(r)) by.set(r, []); by.get(r).push(c); });
-    trims = []; by.forEach((l, r) => { const g = new THREE.Group(); l.forEach((c) => { c.group.children.slice().forEach((k) => { if (!k.userData.moving) g.add(k); }); }); const b = K.bake(g); b.matrixAutoUpdate = false; b.children.forEach((m) => { m.castShadow = m.receiveShadow = false; }); SC.scene.add(b); trims.push({ g: b, rooms: Array.from(new Set(l.map((c) => c.a).concat(l.map((c) => c.b)))).filter((q) => q !== OUT) }); });
+    trims = []; by.forEach((l, r) => { const g = new THREE.Group(); l.forEach((c) => { c.group.children.slice().forEach((k) => { if (!k.userData.moving) g.add(k); }); }); const b = K.bake(g); b.matrixAutoUpdate = false; b.children.forEach((m) => { m.castShadow = m.receiveShadow = false; }); SC.scene.add(b); SC.sharedParts.push(b); trims.push({ g: b, rooms: Array.from(new Set(l.map((c) => c.a).concat(l.map((c) => c.b)))).filter((q) => q !== OUT) }); });
   }
   let trims = []; SC.mergeTrim = mergeTrim;
 
@@ -495,13 +495,13 @@
         if (c === via || !seeThrough(c)) continue; const o = c.a === r ? c.b : c.a; if (r === OUT && from !== OUT && !from.outdoor) continue;
         const k = clipTo(opening(c, pos), w); if (!k) continue;
         const dx = Math.max(c.x0 - pos.x, 0, pos.x - c.x1), dz = Math.max(c.z0 - pos.z, 0, pos.z - c.z1), d = Math.hypot(dx, dz), tr = c.kind === 'glass' && c.y0 - P.LEVEL[c.L] > 2, tiny = (k[2] - k[0]) * (k[3] - k[1]) < 0.0012;
-        const v = tr || (tiny && d > 8) || d > (o.kind === 'corridor' || o.h > 5 ? 60 : 30) ? 1 : lev.get(r); visit(o, k, v, dep, c, true); // beyond a glass strip too: shells only
+        const v = tr || (tiny && d > 8) || d > (o.kind === 'corridor' || o.h > 5 ? 60 : 30) ? 1 : lev.get(r); visit(o, c.virtual && Math.min(c.x1 - c.x0, c.z1 - c.z0) < 0.5 ? w : k, v, dep, c, true); // beyond a glass strip too: shells only. The openings inside the fab lab are only roughly in the plan: no narrowing there
       }
       if (r.windows && r !== OUT && !lev.has(OUT)) for (const n of r.windows) if (clipTo(project(n.alongX ? [[n.x0, n.y0, n.z0], [n.x1, n.y0, n.z0], [n.x1, n.y1, n.z0], [n.x0, n.y1, n.z0]] : [[n.x0, n.y0, n.z0], [n.x0, n.y0, n.z1], [n.x0, n.y1, n.z1], [n.x0, n.y1, n.z0]]), w)) { visit(OUT, w, 1, dep, null, false); break; }
     }
     // a room whose walls are also the walls of its neighbours (r.shellWith) keeps its shell as long as one of them is drawn
     for (const r of P.rooms) if (r.shellWith && !lev.has(r) && r.shellWith.some((o) => lev.has(o))) lev.set(r, 1);
-    P.rooms.concat(OUT).forEach((r) => { const v = r === OUT && P.inside ? 0 : lev.get(r) || 0; r.draw = v; if (!r.group) return; r.group.visible = v > 0; r.props.visible = v > 1 || r === OUT; });
+    P.rooms.concat(OUT).forEach((r) => { const v = r === OUT && P.inside ? 0 : lev.get(r) || 0; r.draw = v; r.rects = r === from ? null : done.get(r) || null; if (!r.group) return; r.group.visible = v > 0; r.props.visible = v > 1 || r === OUT; });
     P.cuts.forEach((c) => { if (c.group) c.group.visible = !!(c.a.draw || c.b.draw); });
     trims.forEach((t) => { t.g.visible = t.rooms.some((r) => r.draw); });
     P.stairs.forEach((s) => { if (s.group) s.group.visible = s.rooms.some((r) => r.draw); });

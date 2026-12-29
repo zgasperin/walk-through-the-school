@@ -179,7 +179,7 @@
   }
   // Photograph the room through the mirror, as seen from 0.9 m in front of it. Same renderer state as the normal picture, so nothing is compiled anew.
   function photo(s, m) {
-    const ren = SC.renderer, pr = ren.getPixelRatio(), D = 0.9, c = (mcam = mcam || new THREE.PerspectiveCamera()), a = s.E.W(m.u, 1.6, -D), b = s.E.W(m.u, 1.6, 1), keep = new THREE.Vector4();
+    const ren = SC.renderer, pr = ren.getPixelRatio(), D = 0.9, c = (mcam = mcam || new THREE.PerspectiveCamera()), all = c.layers.enable(1), /* also what the player does not see */ a = s.E.W(m.u, 1.6, -D), b = s.E.W(m.u, 1.6, 1), keep = new THREE.Vector4();
     if (!m.tex) { m.tex = new THREE.FramebufferTexture(RT, RT, THREE.RGBAFormat); m.tex.minFilter = m.tex.magFilter = THREE.LinearFilter; m.tex.generateMipmaps = false; m.mat.uniforms.map.value = m.tex; }
     c.position.set(...a); c.lookAt(b[0], b[1], b[2]); c.updateMatrixWorld(); const n = D + 0.03, k = n / D; c.projectionMatrix.makePerspective(-MW / 2 * k, MW / 2 * k, MH / 2 * k, -MH / 2 * k, n, 40); c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     const off = []; (s.R.r.inst || []).forEach((q) => { if (!q.visible) { q.visible = true; off.push(q); } }); const cv = cloud.visible; cloud.visible = false;
