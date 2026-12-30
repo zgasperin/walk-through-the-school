@@ -541,7 +541,7 @@
         make(null, (err) => {
           if (err) return done(err); let up = false, did = false; peer.on('error', (e) => { if (!up) done(e.type); });
           peer.on('open', () => {
-            if (did) return; did = true; const id = PRE + code, r = peer.connect(id, { label: 'r', reliable: true, serialization: 'raw' }), u = peer.connect(id, { label: 'u', reliable: false, serialization: 'raw' }); let n = 0;
+            if (did || !peer) return; did = true; const id = PRE + code, r = peer.connect(id, { label: 'r', reliable: true, serialization: 'raw' }), u = peer.connect(id, { label: 'u', reliable: false, serialization: 'raw' }); let n = 0;
             const ready = () => { if (++n === 2) { up = true; done(null, link(id, r, u)); } }; r.on('open', ready); u.on('open', ready);
           });
         });
@@ -565,7 +565,7 @@
     for (const [k, q] of states) if (JSON.stringify(q.get()) !== q.start) return 'state ' + k; return '';
   }
   net.changed = changed;
-  const version = () => 'mp7.' + P.rooms.length + '.' + P.cuts.length + '.' + ((window.SC_LAYOUT && window.SC_LAYOUT.saved) || '') + '.' + SC.fixtures.filter((f) => f.nid && f.nid.indexOf('>') < 0).length;
+  const version = () => 'mp8.' + P.rooms.length + '.' + P.cuts.length + '.' + ((window.SC_LAYOUT && window.SC_LAYOUT.saved) || '') + '.' + SC.fixtures.filter((f) => f.nid && f.nid.indexOf('>') < 0).length;
   // the school must be complete first; it is furnished faster while somebody waits for it
   function whenReady(me, go) {
     if (furnished) return go(); if (wasPlaying === undefined) wasPlaying = SC.playing; SC.playing = false;

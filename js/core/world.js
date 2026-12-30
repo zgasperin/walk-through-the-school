@@ -273,7 +273,7 @@
 
   const nearby = (r) => (r.nb = r.nb || P.rooms.filter((q) => q.y < r.y + r.h - 0.5 && q.y + q.h > r.y + 0.8));
   function buildWalls(r, M) {
-    const facade = K.mat('#d8d3c7', { rough: 0.9 }), facade2 = P.town ? facade : K.mat('#b9602b', { rough: 0.85 }), rev = K.mat('#cfccc4', { rough: 0.81 }); Object.assign(rev, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }); // sides of an opening: where a wall lies in the same plane, the wall wins (no flicker)
+    const facade = K.mat(P.town ? SC.shell.wall : '#d8d3c7', { rough: 0.9 }), facade2 = P.town ? facade : K.mat('#b9602b', { rough: 0.85 }), rev = K.mat('#cfccc4', { rough: 0.81 }); Object.assign(rev, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }); // sides of an opening: where a wall lies in the same plane, the wall wins (no flicker)
     const reveal = skin(rev, 'paint');
     r.windows = [];
     [['n', r.x0, r.x1, r.z0, -1], ['s', r.x0, r.x1, r.z1, 1], ['w', r.z0, r.z1, r.x0, -1], ['e', r.z0, r.z1, r.x1, 1]].forEach(([side, a, b, at, dir]) => {
@@ -350,7 +350,7 @@
       r.lampPos.forEach(([x, z]) => { const along = r.w > r.d || z > r.turnFrom, w = big ? 0.58 : along ? 1.15 : 0.32, d = big ? 0.58 : along ? 0.32 : 1.15, y = r.y + r.h; if (r.h > 5) { K.box(g, 1.3, 0.09, 0.4, x, y - 0.5, z, rim); K.box(g, 1.2, 0.01, 0.32, x, y - 0.51, z, m); return; } K.box(g, w + 0.08, 0.03, d + 0.08, x, y - 0.03, z, rim); K.box(g, w, 0.008, d, x, y - 0.037, z, m); });
       const b = K.bake(g); b.children.forEach((c) => { c.castShadow = c.receiveShadow = false; }); r.arch.add(b);
     }
-    r.windows.forEach((w) => glazing(r.arch, w, { colour: '#2d2a28', mull: 1.45, bar: 0.07, pane: P.inside && !P.town && frosted() }));
+    r.windows.forEach((w) => glazing(r.arch, w, { colour: P.town && r.kind === 'corridor' ? '#d9d8d3' : '#2d2a28' /* white frames: photos 122617741, 122536992 */, mull: 1.45, bar: 0.07, pane: P.inside && !P.town && frosted() }));
   }
 
   /* ---------- glass, frames, rails ---------- */
@@ -391,7 +391,7 @@
       const A = wide(-1) || OUT, B = wide(1) || OUT; c.a = A; c.b = B; if (c.wall) c.a = c.b = SC.roomAt(x, y, z) || A;
       c.group = new THREE.Group(); c.group.matrixAutoUpdate = false; SC.scene.add(c.group);
       if (A !== B && !c.wall) { A.links.push(c); B.links.push(c); }
-      if (P.inside && !(P.town && c.L === 'G') && (A === OUT) !== (B === OUT) && !c.wall && !c.lab && !c.lift) { // nothing is built behind it: a bright pane, and the door stays locked
+      if (P.inside && !(P.town && (c.L === 'G' || c.name === 'F-TER')) && (A === OUT) !== (B === OUT) && !c.wall && !c.lab && !c.lift) { // nothing is built behind it: a bright pane, and the door stays locked
         const s = A === OUT ? -0.3 : 0.3, g = new THREE.Group(), w = al ? c.x1 - c.x0 : 0.02, d = al ? 0.02 : c.z1 - c.z0, px = al ? x : x + s, pz = al ? z + s : z; K.box(g, w, c.y1 - c.y0, d, px, c.y0, pz, frosted()); c.group.add(K.bake(g)); SC.solid(px - w / 2, c.y0, pz - d / 2, px + w / 2, c.y1, pz + d / 2);
         if (c.door) { c.locked = true; c.open = false; c.lockText = c.lockText || 'Locked. For now you can only walk around inside.'; }
       }
@@ -497,7 +497,7 @@
     SC.ground = -0.05;
     if (!P.town) subtract([OUT.x0, OUT.z0, OUT.x1, OUT.z1], foot).forEach(([a, b, c, d]) => { M.quad(m, [a, -0.05, b], [c, -0.05, b], [c, -0.05, d], [a, -0.05, d], [0, 1, 0], [[a / 3, b / 3], [c / 3, b / 3], [c / 3, d / 3], [a / 3, d / 3]]); SC.addFloor(a, b, c, d, -0.05); SC.solid(a, -1.2, b, c, -0.05, d, { walk: true }); });
     const roof = K.mat('#8f8d88', { rough: 1, tex: 'speckle' });
-    P.rooms.forEach((r) => {
+    if (P.town) SC.shell.build(M, subtract); else P.rooms.forEach((r) => { // shell.js: the real roofs, the terrace and the undersides
       if (r.away || r.outdoor || (r.L === 'B' && r.kind !== 'gym') || (r.custom && r.kind === 'lab')) return;
       const top = r.y + r.h, above = r.L === 'G' && r.h < 5 ? roomsAt.F.map((q) => [q.x0 - 0.2, q.z0 - 0.2, q.x1 + 0.2, q.z1 + 0.2]) : [], din = P.byId['G-DIN'];
       if (r.L === 'G' && r !== din) above.push([din.x0, din.z0, din.x1, din.z1]);

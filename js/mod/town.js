@@ -29,7 +29,7 @@
       mesh(pos, null, null, ix, m, uv);
     }
   }
-  const WALL = lin('#dcd8cf'), ROOF = lin('#9c9891'), SCHOOL = lin('#d8d3c7'), solids = []; // solids: walls as [x, z, half length, yaw, y0, y1], made where the player is
+  const WALL = lin('#dcd8cf'), ROOF = lin('#9c9891'), SCHOOL = lin(SC.shell.wall), solids = []; // solids: walls as [x, z, half length, yaw, y0, y1], made where the player is
   function houses() {
     const by = new Map(), chunk = (x, z) => { const k = Math.floor(x / 170) + ',' + Math.floor(z / 170); let c = by.get(k); if (!c) by.set(k, (c = { p: [], n: [], c: [], i: [] })); return c; };
     const quad = (c, v, n, col) => { const o = c.p.length / 3; const sh = 0.74 + 0.3 * Math.max(0, n[0] * -0.31 + n[1] * 0.87 + n[2] * 0.38); v.forEach((q) => { c.p.push(q[0], q[1], q[2]); c.n.push(n[0], n[1], n[2]); c.c.push(col.r * sh, col.g * sh, col.b * sh); }); /* the side in the sun is lighter */ for (let k = 1; k < v.length - 1; k++) c.i.push(o, o + k, o + k + 1); };
