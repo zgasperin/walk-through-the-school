@@ -1,7 +1,8 @@
-/* Start-up, input and the ?shot= mode used for test pictures. */
+/* Start-up and input. The mode for test pictures (?shot=1) is not part of the game: school-tools/serve.mjs adds school-tools/shot-page.js on this computer only.
+   Never run code or insert HTML from the address (a link could then do anything in the visitor's browser). */
 (function () {
   const SC = window.SC, pl = SC.player, $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search);
-  SC.shot = q.has('shot'); SC.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  SC.shot = !!window.SCSHOT; SC.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   SC.locked = () => document.pointerLockElement === SC.canvas;
   SC.lock = () => { if (SC.shot || matchMedia('(pointer: coarse)').matches || SC.locked()) return; try { const p = SC.canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look instead */ } };
   SC.keyMap = {}; // modules: SC.keyMap.KeyM = (down) => {...}
@@ -49,17 +50,7 @@
     const ce = console.error; console.error = function () { err.push([...arguments].map((x) => (x && x.stack ? x.stack.split('\n').slice(0, 3).join(' | ') : String(x))).join(' ')); ce.apply(console, arguments); };
     try { SC.boot($('view')); } catch (e) { console.error(e); $('boot').textContent = 'The school could not be started: ' + e.message; throw e; }
     if (q.has('at')) pose(); else if (q.has('room')) { const r = SC.plan.byId[q.get('room')]; SC.teleport((r.x0 + r.x1) / 2, r.y, (r.z0 + r.z1) / 2, 0); }
-    if (SC.shot) { // furnish everything, run ?do=, let it settle, run ?then=, draw one picture
-      const run = (k) => { if (!q.has(k)) return null; try { return (0, eval)(q.get(k)); } catch (e) { err.push(k + ': ' + e.message); return null; } };
-      let done = false, i = 0; SC.on('furnished', () => { done = true; }); while (!done && i++ < 1000) SC.step(0.0001);
-      if (q.has('at')) pose();
-      const a = run('do'), n = +(q.get('steps') || 20); for (let k = 0; k < n; k++) SC.step(1 / 60);
-      const b = run('then'); SC.step(1 / 60); SC.render(); $('boot').hidden = true; hud();
-      const s = SC.renderer.info.render, pre = document.createElement('pre'); pre.id = 'log';
-      pre.textContent = JSON.stringify({ room: pl.room.id, pos: pl.pos.toArray().map((v) => +v.toFixed(2)), calls: s.calls, tris: s.triangles, things: SC.things.size, do: a, then: b, errors: err });
-      const im = new Image(); im.src = SC.canvas.toDataURL('image/png'); im.style.cssText = 'position:fixed;inset:0;width:100%;height:100%'; SC.canvas.replaceWith(im); // headless browsers do not photograph the WebGL canvas
-      document.body.append(pre); document.title = 'done'; return;
-    }
+    if (SC.shot) { window.SCSHOT({ q, err, pose, hud }); return; }
     input(); hud(); $('boot').hidden = true; SC.start(); SC.emit('start');
     SC.step(0.001); // puts the camera to the player before the first picture is drawn, also while the start menu is open
   });

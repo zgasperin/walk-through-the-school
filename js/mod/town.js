@@ -127,7 +127,7 @@
   T.frame = () => { if (!root.parent || !SC.OUT.draw) return; const c = SC.camera; fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); boxed.forEach((m) => { m.visible = fr.intersectsBox(m.userData.box); }); };
 
   const base = 'data/town'; let early = null;
-  if (new URLSearchParams(location.search).has('shot')) { early = new Image(); early.src = base + '.jpg'; } // test pictures: everything is there before the page says it is loaded
+  if (window.SCSHOT) { early = new Image(); early.src = base + '.jpg'; } // test pictures: everything is there before the page says it is loaded
   function now() { const get = (u, bin) => { const x = new XMLHttpRequest(); x.open('GET', u, false); if (bin) x.overrideMimeType('text/plain; charset=x-user-defined'); x.send(); return x.responseText; }, s = get(base + '.bin', true), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; build(JSON.parse(get(base + '.json')), b.buffer, early); }
   async function load() {
     build(...(await Promise.all([fetch(base + '.json').then((r) => r.json()), fetch(base + '.bin').then((r) => r.arrayBuffer()), new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = base + '.jpg'; })])));

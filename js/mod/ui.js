@@ -3,7 +3,7 @@
    Other modules may use: SC.ui.say(text, sec), SC.ui.openMap(), SC.ui.openMenu(view), SC.ui.close(), SC.ui.go(roomId), SC.ui.spot(room),
    SC.helpLines = [['L', 'torch'], ...] (extra keys shown in the help). Every teleport from here emits 'teleport' (room). */
 (function () {
-  const SC = window.SC, P = SC.plan, pl = SC.player, SHOT = new URLSearchParams(location.search).has('shot');
+  const SC = window.SC, P = SC.plan, pl = SC.player, SHOT = !!window.SCSHOT;
   const LV = P.basement === false ? ['G', 'F'] : ['B', 'G', 'F'], LNAME = { B: 'Basement', G: 'Ground floor', F: 'First floor' }, root = document.getElementById('ui');
   const mq = matchMedia('(pointer: coarse)'); let touch = mq.matches;
 

@@ -6,8 +6,8 @@
   SC.handSkins = [['Light', '#f0c9ae'], ['Fair', '#e2b08f'], ['Medium', '#c68d68'], ['Tan', '#9b6946'], ['Deep', '#6a4430']];
   SC.handSleeves = [['Grey', '#767a80'], ['Navy', '#2c3b5e'], ['Green', '#41664b'], ['Red', '#9c3b35'], ['Black', '#2a2c30']];
   const cfg = (SC.handsCfg = SC.handsCfg || { on: true, skin: 1, sleeve: 0 });
-  if ((SC.shot || q.has('shot')) && q.has('hands')) { if (q.has('skin')) cfg.skin = +q.get('skin'); if (q.has('sleeve')) cfg.sleeve = +q.get('sleeve'); }
-  const allowed = () => !q.has('edit') && (!q.has('shot') || q.has('hands'));
+  if (window.SCSHOT && q.has('hands')) { if (q.has('skin')) cfg.skin = +q.get('skin'); if (q.has('sleeve')) cfg.sleeve = +q.get('sleeve'); }
+  const allowed = () => !q.has('edit') && (!window.SCSHOT || q.has('hands'));
 
   const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
   const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
