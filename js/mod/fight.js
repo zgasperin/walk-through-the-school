@@ -60,5 +60,5 @@
     cool = Math.max(0, cool - dt); guard = Math.max(0, guard - dt); calm += dt; if (down) { down = Math.max(0, down - dt); if (!down) wake(); } else if (hp < 100 && calm > 6) hp = Math.min(100, hp + 12 * dt);
     draw(); sentT -= dt; const v = Math.ceil(hp); if (online() && v !== sent && sentT <= 0 && (Math.abs(v - sent) >= 5 || v === 0 || v === 100)) { sent = v; sentT = 0.15; SC.net.hp(v); }
   });
-  SC.fight = { press, hurt, target, set(v) { hp = clamp(v, 1, 100); calm = 0; draw(); }, get hp() { return Math.ceil(hp); }, get down() { return down > 0; }, wake() { if (down) wake(); } };
+  SC.fight = { press, hurt, target, heal(n) { if (down) return; hp = Math.min(100, hp + n); draw(); }, set(v) { hp = clamp(v, 1, 100); calm = 0; draw(); }, get hp() { return Math.ceil(hp); }, get down() { return down > 0; }, wake() { if (down) wake(); } };
 })();

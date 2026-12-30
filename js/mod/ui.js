@@ -360,7 +360,7 @@
     } else if (v === 'help') {
       head('Help'); add(keyList(true));
       if (!touch) add(el('p', { cls: 'mut' }, refused || !lockSeen ? 'If the mouse is not caught by the page, hold the mouse button and drag to look around. A short click still picks things up.' : 'Esc lets the mouse go. Click the picture to catch it again.'));
-      add(el('p', { cls: 'mut' }, 'The ring in the middle shows what you can touch: a broken ring means pick up, a full ring means use.'));
+      add(el('p', { cls: 'mut' }, 'The ring in the middle shows what you can touch: a broken ring means pick up, a full ring means use.'), el('p', { cls: 'mut' }, 'Keys 1, 2 and 3 are your pockets: they put away what you hold or take it out again. Hold a backpack or a school bag and press 0 to wear it, then you have nine places. The shop is in the building across the street from the main entrance.'), el('p', { cls: 'mut' }, 'Surroundings: map data © OpenStreetMap contributors (ODbL), heights from the LiDAR scan of the Slovenian Environment Agency.'));
     } else if (v === 'found') {
       head('Things you have tried'); if (!found.size) add(el('p', { cls: 'mut' }, 'Nothing yet. Point at something and ' + (touch ? 'press Use.' : 'press E.')));
       else add(el('p', { cls: 'mut' }, found.size === 1 ? '1 kind of thing so far.' : found.size + ' different kinds of things so far.'), el('ul', { cls: 'chips' }, [...found].sort((a, b) => a.localeCompare(b)).map((n) => el('li', {}, n))));
@@ -487,7 +487,7 @@
   const shortName = (r) => { const m = r.name.match(/\b\d{3}\b/); return m ? m[0] : r.kind === 'wc' ? 'WC' : r.kind === 'stairs' ? '' : r.name.replace(/ \(.*|, (north|upstairs|middle|south).*$/, ''); };
   const levelNow = () => (pl.room && pl.room.secret ? 'G' : 0) || (pl.room && pl.room.L) || (pl.pos.y > 3 ? 'F' : pl.pos.y < -1.5 ? 'B' : 'G');
   let level = 'G', cv = null, cx2 = null, hover = null, sees = { x: 0, z: 0, s: 5 }, fitS = 5, mapUi = null, drawn = '', userView = false;
-  const bounds = (L) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; P.rooms.forEach((r) => { if (r.L !== L) return; a = Math.min(a, r.x0); b = Math.min(b, r.z0); c = Math.max(c, r.x1); d = Math.max(d, r.z1); }); return [a - 2, b - 2, c + 2, d + 2]; };
+  const bounds = (L) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; P.rooms.forEach((r) => { if (r.L !== L || r.away) return; a = Math.min(a, r.x0); b = Math.min(b, r.z0); c = Math.max(c, r.x1); d = Math.max(d, r.z1); }); return [a - 2, b - 2, c + 2, d + 2]; };
   function fitView() { const [a, b, c, d] = bounds(level), w = cv.clientWidth || 300, h = cv.clientHeight || 300; fitS = Math.min(w / (c - a), h / (d - b)); sees = { x: (a + c) / 2, z: (b + d) / 2, s: fitS }; userView = false; }
   function clampView() { const [a, b, c, d] = bounds(level); sees.s = Math.max(fitS, Math.min(60, sees.s)); const hw = cv.clientWidth / 2 / sees.s, hh = cv.clientHeight / 2 / sees.s; sees.x = c - a < hw * 2 ? (a + c) / 2 : Math.max(a + hw, Math.min(c - hw, sees.x)); sees.z = d - b < hh * 2 ? (b + d) / 2 : Math.max(b + hh, Math.min(d - hh, sees.z)); }
   function zoomBy(k, px, py) { const w = cv.clientWidth, h = cv.clientHeight; if (px == null) { px = w / 2; py = h / 2; } const x = sees.x + (px - w / 2) / sees.s, z = sees.z + (py - h / 2) / sees.s; sees.s = Math.max(fitS, Math.min(60, sees.s * k)); sees.x = x - (px - w / 2) / sees.s; sees.z = z - (py - h / 2) / sees.s; userView = sees.s > fitS * 1.01; clampView(); drawMap(); }

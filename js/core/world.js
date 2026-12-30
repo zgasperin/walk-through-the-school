@@ -169,12 +169,14 @@
   /* ---------- floors ---------- */
   const floors = [], ramps = [], fgrid = new Map();
   SC.addFloor = (x0, z0, x1, z1, y) => { const f = { x0, z0, x1, z1, y }; floors.push(f); for (let i = Math.floor(x0 / 4); i <= Math.floor(x1 / 4); i++) for (let j = Math.floor(z0 / 4); j <= Math.floor(z1 / 4); j++) { const k = hk(i, j); (fgrid.get(k) || fgrid.set(k, []).get(k)).push(f); } return f; };
+  SC.terrain = null; // js/mod/town.js: height of the ground outside
   SC.addRamp = (o) => { ramps.push(o); return o; }; // {x0,z0,x1,z1, at(x,z) -> y | null}
   // Highest place to stand at x,z that is not more than `step` above y.
   SC.floorAt = function (x, z, y, step) {
     const lim = y + (step == null ? 0.55 : step); let best = -Infinity;
     const l = fgrid.get(hk(Math.floor(x / 4), Math.floor(z / 4)));
     if (l) for (const f of l) if (x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1 && f.y <= lim && f.y > best) best = f.y;
+    if (SC.terrain) { const h = SC.terrain(x, z, y); if (h > best && (h <= lim || y > h - 9)) best = h; } // outside there is nothing under the ground: on a steep slope it lifts you, however far it rises
     for (const r of ramps) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) { const h = r.at(x, z, y); if (h != null && h <= lim && h > best) best = h; }
     return best;
   };
@@ -262,7 +264,7 @@
 
   const nearby = (r) => (r.nb = r.nb || P.rooms.filter((q) => q.y < r.y + r.h - 0.5 && q.y + q.h > r.y + 0.8));
   function buildWalls(r, M) {
-    const facade = K.mat('#d8d3c7', { rough: 0.9 }), facade2 = K.mat('#b9602b', { rough: 0.85 }), rev = K.mat('#cfccc4', { rough: 0.81 }); Object.assign(rev, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }); // sides of an opening: where a wall lies in the same plane, the wall wins (no flicker)
+    const facade = K.mat('#d8d3c7', { rough: 0.9 }), facade2 = P.town ? facade : K.mat('#b9602b', { rough: 0.85 }), rev = K.mat('#cfccc4', { rough: 0.81 }); Object.assign(rev, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }); // sides of an opening: where a wall lies in the same plane, the wall wins (no flicker)
     const reveal = skin(rev, 'paint');
     r.windows = [];
     [['n', r.x0, r.x1, r.z0, -1], ['s', r.x0, r.x1, r.z1, 1], ['w', r.z0, r.z1, r.x0, -1], ['e', r.z0, r.z1, r.x1, 1]].forEach(([side, a, b, at, dir]) => {
@@ -339,7 +341,7 @@
       r.lampPos.forEach(([x, z]) => { const along = r.w > r.d || z > r.turnFrom, w = big ? 0.58 : along ? 1.15 : 0.32, d = big ? 0.58 : along ? 0.32 : 1.15, y = r.y + r.h; if (r.h > 5) { K.box(g, 1.3, 0.09, 0.4, x, y - 0.5, z, rim); K.box(g, 1.2, 0.01, 0.32, x, y - 0.51, z, m); return; } K.box(g, w + 0.08, 0.03, d + 0.08, x, y - 0.03, z, rim); K.box(g, w, 0.008, d, x, y - 0.037, z, m); });
       const b = K.bake(g); b.children.forEach((c) => { c.castShadow = c.receiveShadow = false; }); r.arch.add(b);
     }
-    r.windows.forEach((w) => glazing(r.arch, w, { colour: '#2d2a28', mull: 1.45, bar: 0.07, pane: P.inside && frosted() }));
+    r.windows.forEach((w) => glazing(r.arch, w, { colour: '#2d2a28', mull: 1.45, bar: 0.07, pane: P.inside && !P.town && frosted() }));
   }
 
   /* ---------- glass, frames, rails ---------- */
@@ -380,7 +382,7 @@
       const A = wide(-1) || OUT, B = wide(1) || OUT; c.a = A; c.b = B; if (c.wall) c.a = c.b = SC.roomAt(x, y, z) || A;
       c.group = new THREE.Group(); c.group.matrixAutoUpdate = false; SC.scene.add(c.group);
       if (A !== B && !c.wall) { A.links.push(c); B.links.push(c); }
-      if (P.inside && (A === OUT) !== (B === OUT) && !c.wall && !c.lab && !c.lift) { // nothing is built behind it: a bright pane, and the door stays locked
+      if (P.inside && !(P.town && c.L === 'G') && (A === OUT) !== (B === OUT) && !c.wall && !c.lab && !c.lift) { // nothing is built behind it: a bright pane, and the door stays locked
         const s = A === OUT ? -0.3 : 0.3, g = new THREE.Group(), w = al ? c.x1 - c.x0 : 0.02, d = al ? 0.02 : c.z1 - c.z0, px = al ? x : x + s, pz = al ? z + s : z; K.box(g, w, c.y1 - c.y0, d, px, c.y0, pz, frosted()); c.group.add(K.bake(g)); SC.solid(px - w / 2, c.y0, pz - d / 2, px + w / 2, c.y1, pz + d / 2);
         if (c.door) { c.locked = true; c.open = false; c.lockText = c.lockText || 'Locked. For now you can only walk around inside.'; }
       }
@@ -479,20 +481,30 @@
 
   /* ---------- ground and roofs ---------- */
   function buildOutside() {
-    OUT.group = new THREE.Group(); OUT.arch = OUT.group; OUT.props = new THREE.Group(); OUT.group.add(OUT.props); OUT.group.matrixAutoUpdate = false; SC.scene.add(OUT.group); if (P.inside) { SC.ground = -0.05; return; }
+    OUT.group = new THREE.Group(); OUT.arch = OUT.group; OUT.props = new THREE.Group(); OUT.group.add(OUT.props); OUT.group.matrixAutoUpdate = false; SC.scene.add(OUT.group); if (P.inside && !P.town) { SC.ground = -0.05; return; } if (P.town) Object.assign(OUT, { x0: -520, x1: 570, z0: -525, z1: 565, h: 120 });
     const M = SC.outMesher, foot = P.rooms.filter((r) => (r.L === 'G' && r.id !== 'G-LABX' && r.id !== 'G-LABO') || r.kind === 'gym').map((r) => [r.x0 - 0.12, r.z0 - 0.12, r.x1 + 0.12, r.z1 + 0.12]);
     foot.push([33, 0.1, 36.9, 7.8], [34, 7.8, 39.2, 15.4]);
     const m = K.mat('#7d9a58', { rough: 1, map: T('grass', 512, 512, (g, W, H) => { g.fillStyle = '#e9efdc'; g.fillRect(0, 0, W, H); speck(g, W, H, 9000, ['rgba(40,60,20,.18)', 'rgba(255,255,230,.25)', 'rgba(90,100,40,.18)'], 2, 31); }) });
     SC.ground = -0.05;
-    subtract([OUT.x0, OUT.z0, OUT.x1, OUT.z1], foot).forEach(([a, b, c, d]) => { M.quad(m, [a, -0.05, b], [c, -0.05, b], [c, -0.05, d], [a, -0.05, d], [0, 1, 0], [[a / 3, b / 3], [c / 3, b / 3], [c / 3, d / 3], [a / 3, d / 3]]); SC.addFloor(a, b, c, d, -0.05); SC.solid(a, -1.2, b, c, -0.05, d, { walk: true }); });
+    if (!P.town) subtract([OUT.x0, OUT.z0, OUT.x1, OUT.z1], foot).forEach(([a, b, c, d]) => { M.quad(m, [a, -0.05, b], [c, -0.05, b], [c, -0.05, d], [a, -0.05, d], [0, 1, 0], [[a / 3, b / 3], [c / 3, b / 3], [c / 3, d / 3], [a / 3, d / 3]]); SC.addFloor(a, b, c, d, -0.05); SC.solid(a, -1.2, b, c, -0.05, d, { walk: true }); });
     const roof = K.mat('#8f8d88', { rough: 1, tex: 'speckle' });
     P.rooms.forEach((r) => {
-      if (r.outdoor || (r.L === 'B' && r.kind !== 'gym') || (r.custom && r.kind === 'lab')) return;
+      if (r.away || r.outdoor || (r.L === 'B' && r.kind !== 'gym') || (r.custom && r.kind === 'lab')) return;
       const top = r.y + r.h, above = r.L === 'G' && r.h < 5 ? roomsAt.F.map((q) => [q.x0 - 0.2, q.z0 - 0.2, q.x1 + 0.2, q.z1 + 0.2]) : [], din = P.byId['G-DIN'];
       if (r.L === 'G' && r !== din) above.push([din.x0, din.z0, din.x1, din.z1]);
       subtract([r.x0 - 0.31, r.z0 - 0.31, r.x1 + 0.31, r.z1 + 0.31], above).forEach(([a, b, c, d]) => { M.quad(roof, [a, top + 0.4, b], [c, top + 0.4, b], [c, top + 0.4, d], [a, top + 0.4, d], [0, 1, 0], [[a, b], [c, b], [c, d], [a, d]]); SC.solid(a, top + 0.15, b, c, top + 0.4, d, { walk: true }); });
     });
-    OUT.group.add(M.build());
+    if (P.town) outerPanes();
+    const shell = M.build(); shell.name = 'facade'; OUT.group.add(shell);
+  }
+  /* Seen from outside every window is a dark, closed pane in the plane of the facade, so the rooms behind need not be drawn. It faces outwards only: from
+     the room one looks through. One quad per field between two bars; js/mod/glass.js takes it away when the glass breaks (r.openWin: now one can look in). */
+  const outer = (SC.outerPanes = { list: [], mesh: null });
+  function outerPanes() {
+    const pos = [], nor = [], uv = [], ix = []; P.rooms.forEach((r) => (r.windows || []).forEach((w) => { const s = w.side, d = s === 'n' || s === 'w' ? -1 : 1, al = w.alongX, c = (al ? (w.z0 + w.z1) / 2 : (w.x0 + w.x1) / 2) + d * 0.135, a = al ? w.x0 : w.z0, b = al ? w.x1 : w.z1, n = Math.max(1, Math.round((b - a) / 1.45));
+      for (let i = 0; i < n; i++) { const u0 = a + (b - a) * i / n, u1 = a + (b - a) * (i + 1) / n, o = pos.length / 3, p = (u, y) => pos.push(al ? u : c, y, al ? c : u); p(u0, w.y0); p(u1, w.y0); p(u1, w.y1); p(u0, w.y1); for (let k = 0; k < 4; k++) nor.push(al ? 0 : d, 0, al ? d : 0); uv.push(0, 0, 1, 0, 1, 1, 0, 1); const flip = al ? d > 0 : d < 0; outer.list.push({ room: r, u: (u0 + u1) / 2, y: (w.y0 + w.y1) / 2, c, al, at: ix.length }); ix.push(...(flip ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2])); } }));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+    outer.mesh = new THREE.Mesh(g, K.mat('#ffffff', { rough: 0.25, map: T('outpane', 128, 128, (q, W, H) => { const l = q.createLinearGradient(0, 0, W, H); l.addColorStop(0, '#5d6f7c'); l.addColorStop(0.5, '#3f4d58'); l.addColorStop(1, '#4d5d69'); q.fillStyle = l; q.fillRect(0, 0, W, H); q.strokeStyle = '#2d2a28'; q.lineWidth = 9; q.strokeRect(0, 0, W, H); }) })); OUT.group.add(outer.mesh);
   }
 
   /* ---------- which rooms can be seen ---------- */
@@ -515,7 +527,7 @@
       }
       if (r.windows && r.windows.length && !seen.has(OUT)) seen.set(OUT, 1);
     }
-    if (from === OUT || from.outdoor) P.rooms.forEach((r) => { if (r.windows && r.windows.length && !seen.has(r)) seen.set(r, Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)) < 12 ? 2 : 1); });
+    if (from === OUT || from.outdoor) P.rooms.forEach((r) => { if (r.windows && r.windows.length && (!P.town || r.openWin) && !seen.has(r)) seen.set(r, Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)) < 12 ? 2 : 1); });
     if (from.outdoor) seen.set(OUT, 2);
     P.rooms.concat(OUT).forEach((r) => { const v = seen.get(r) || 0; r.seen = v; if (v > 1 && r.reveal) r.reveal(); });
     SC.seenRooms = seen;
@@ -540,7 +552,7 @@
     vp.multiplyMatrices(SC.camera.projectionMatrix, SC.camera.matrixWorldInverse); const pos = SC.camera.position, lev = new Map([[from, 2]]), q = [[from, FULL, 0, null]]; let guard = 0;
     const done = new Map(); // per room the rectangles already followed: a new one is skipped only if a single one of them covers it, not their common box
     const visit = (o, w, v, dep, c, go) => { const l = done.get(o); if (o === from || (l && l.some((r) => r[4] >= v && w[0] >= r[0] - 1e-3 && w[1] >= r[1] - 1e-3 && w[2] <= r[2] + 1e-3 && w[3] <= r[3] + 1e-3))) return; const e = [w[0], w[1], w[2], w[3], v]; if (l) l.push(e); else done.set(o, [e]); lev.set(o, Math.max(lev.get(o) || 0, v)); if (go && dep < 12) q.push([o, w, dep + 1, c]); };
-    if (from === OUT || from.outdoor) { visit(OUT, FULL, 2, 0, null, false); P.rooms.forEach((r) => { if (r === from || !r.windows || !r.windows.length) return; const d = Math.hypot(Math.max(r.x0 - pos.x, 0, pos.x - r.x1), Math.max(r.z0 - pos.z, 0, pos.z - r.z1)); if (d > 70) return; for (const w of r.windows) { if (w.side && !(w.side === 'n' ? pos.z < w.z1 : w.side === 's' ? pos.z > w.z0 : w.side === 'w' ? pos.x < w.x1 : pos.x > w.x0)) continue; const k = clipTo(project(w.alongX ? [[w.x0, w.y0, w.z0], [w.x1, w.y0, w.z0], [w.x1, w.y1, w.z0], [w.x0, w.y1, w.z0]] : [[w.x0, w.y0, w.z0], [w.x0, w.y0, w.z1], [w.x0, w.y1, w.z1], [w.x0, w.y1, w.z0]]), FULL); if (k) { visit(r, k, d < 14 ? 2 : 1, 0, null, false); break; } } }); }
+    if (from === OUT || from.outdoor) { visit(OUT, FULL, 2, 0, null, false); P.rooms.forEach((r) => { if (r === from || !r.windows || !r.windows.length || (P.town && !r.openWin)) return; const d = Math.hypot(Math.max(r.x0 - pos.x, 0, pos.x - r.x1), Math.max(r.z0 - pos.z, 0, pos.z - r.z1)); if (d > 70) return; for (const w of r.windows) { if (w.side && !(w.side === 'n' ? pos.z < w.z1 : w.side === 's' ? pos.z > w.z0 : w.side === 'w' ? pos.x < w.x1 : pos.x > w.x0)) continue; const k = clipTo(project(w.alongX ? [[w.x0, w.y0, w.z0], [w.x1, w.y0, w.z0], [w.x1, w.y1, w.z0], [w.x0, w.y1, w.z0]] : [[w.x0, w.y0, w.z0], [w.x0, w.y0, w.z1], [w.x0, w.y1, w.z1], [w.x0, w.y1, w.z0]]), FULL); if (k) { visit(r, k, d < 14 ? 2 : 1, 0, null, false); break; } } }); }
     while (q.length && guard++ < 1500) {
       const [r, w, dep, via] = q.shift();
       for (const c of r.links) {
@@ -553,7 +565,7 @@
     }
     // a room whose walls are also the walls of its neighbours (r.shellWith) keeps its shell as long as one of them is drawn
     for (const r of P.rooms) if (r.shellWith && !lev.has(r) && r.shellWith.some((o) => lev.has(o))) lev.set(r, 1);
-    P.rooms.concat(OUT).forEach((r) => { const v = r === OUT && P.inside ? 0 : lev.get(r) || 0; r.draw = v; r.rects = r === from ? null : done.get(r) || null; if (!r.group) return; r.group.visible = v > 0; r.props.visible = v > 1 || r === OUT; });
+    P.rooms.concat(OUT).forEach((r) => { const v = r === OUT && P.inside && !P.town ? 0 : lev.get(r) || 0; r.draw = v; r.rects = r === from ? null : done.get(r) || null; if (!r.group) return; r.group.visible = v > 0; r.props.visible = v > 1 || r === OUT; });
     P.cuts.forEach((c) => { if (c.group) c.group.visible = !!(c.a.draw || c.b.draw); });
     trims.forEach((t) => { t.g.visible = t.rooms.some((r) => r.draw); });
     P.stairs.forEach((s) => { if (s.group) s.group.visible = s.rooms.some((r) => r.draw); });

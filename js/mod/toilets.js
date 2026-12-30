@@ -381,7 +381,7 @@
       setTap(); setPlug();
     });
     E.fix({ name: 'Mirror lamps', pick: [bs * (nb - 1) + 0.6, 0.11, 0.12, bs * (nb - 1) / 2, 0, 0.06], solid: false, tip: 'E: on or off', use: () => { s.lamp = !s.lamp; lampM.emissiveIntensity = s.lamp ? 1 : 0.04; SC.sound('switch', { at: E.W(b0, 2.1, 0.1) }); } }, b0, 2.075, 0);
-    s.dryer = H.fix({ name: 'Hand dryer', pick: [0.27, 0.35, 0.18, 0, 0, 0.09], tip: () => (s.dry > 0 ? 'E: stop' : 'E: start'), use: () => { s.dry = s.dry > 0 ? 0 : 7; SC.sound('click', { at: H.W(ud, 1.3, 0.1) }); } }, ud, 1.15, 0); s.ud = ud; s.towels = [];
+    s.dryer = H.fix({ name: 'Hand dryer', solid: false, pick: [0.27, 0.35, 0.18, 0, 0, 0.09], tip: () => (s.dry > 0 ? 'E: stop' : 'E: start'), use: () => { s.dry = s.dry > 0 ? 0 : 7; SC.sound('click', { at: H.W(ud, 1.3, 0.1) }); } }, ud, 1.15, 0); s.ud = ud; s.towels = [];
     s.paper = E.fix({ name: 'Paper towels', pick: [0.27, 0.42, 0.12, 0, 0, 0.06], tip: 'E: pull one', use: () => { const p = E.W(up, 1.02, 0.17), d = E.W(up + rnd(-0.3, 0.3), 0, 1); SC.sound('paper', { at: p }); while (s.towels.length >= BINS) SC.remove(s.towels.shift()); s.towels.push(SC.spawn('wc_towel', p[0], p[1], p[2], {}, [(d[0] - p[0]) * 0.8, 0.5, (d[2] - p[2]) * 0.8])); } }, up, 1.13, 0);
 
     /* urinals, radiator, window */

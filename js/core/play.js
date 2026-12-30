@@ -158,7 +158,7 @@
     const h = fast > 5 ? 1 / 120 : 1 / 60; acc += dt; let n = 0;
     while (acc >= h && n++ < 6) { if (held) carry(); sweep(h); world.step(h); acc -= h; } if (n >= 6) acc = 0;
     hits.splice(0).forEach(([r, o, v]) => { const other = o.rec || o.fix; if (r.gone) return; if (r.b && r.b.mass > 0 && !r.obj && r.b.sleepState !== 2) promote(r); if (r !== held) SC.emit('hit', { rec: r, speed: v, other, body: o }); if (r.def.hit) r.def.hit(r, v, other); if (other && other.kind === 'fixture' && other.hit && v > 1) other.hit(other, r, v); });
-    active.forEach((r) => { if (r.kind !== 'thing' || !r.b || r.fixed) return; if (r.b.sleepState === 2) { if (r.moving) { keep(r); r.moving = false; r.room = SC.roomAt(r.x, r.y + 0.2, r.z) || SC.OUT; } return; } if (!r.obj) { const q = r.b.position; if (Math.hypot(q.x - r.x, q.y - r.size.h / 2 - r.y, q.z - r.z) < 0.004) return; promote(r); needT = 0; } r.moving = true; keep(r); if (r.y < -12) { SC.emit('lost', r); r.b.position.set(pl.pos.x, pl.pos.y + 1.2, pl.pos.z); r.b.velocity.set(0, 0, 0); } });
+    active.forEach((r) => { if (r.kind !== 'thing' || !r.b || r.fixed) return; if (r.b.sleepState === 2) { if (r.moving) { keep(r); r.moving = false; r.room = SC.roomAt(r.x, r.y + 0.2, r.z) || SC.OUT; } return; } if (!r.obj) { const q = r.b.position; if (Math.hypot(q.x - r.x, q.y - r.size.h / 2 - r.y, q.z - r.z) < 0.004) return; promote(r); needT = 0; } r.moving = true; keep(r); if (r.y < (SC.plan.town ? -90 : -12)) { SC.emit('lost', r); r.b.position.set(pl.pos.x, pl.pos.y + 1.2, pl.pos.z); r.b.velocity.set(0, 0, 0); } });
   }
 
   /* ---------- player ---------- */
@@ -185,13 +185,14 @@
     for (const h of pl.hooks) if (h(dt, f, s)) return; // a vehicle or lift has taken over
     const c = (pl.crouch = keys.has('KeyC') || pl.forceCrouch), v = c ? 1.3 : keys.has('ShiftLeft') || keys.has('ShiftRight') || pl.sprint ? pl.run : pl.speed, sin = Math.sin(pl.yaw), cos = Math.cos(pl.yaw), k = 1 - Math.exp(-(pl.ground ? 12 : 3) * dt);
     pl.vel.x += ((-sin * f + cos * s) * v - pl.vel.x) * k; pl.vel.z += ((-cos * f - sin * s) * v - pl.vel.z) * k;
+    if (pl.boost > 1 && !c) { const q = Math.hypot(pl.vel.x, pl.vel.z), m = v * pl.boost, g = Math.hypot(f, s); if (g > 0.1 && q < m) { const k2 = 1 + Math.min(m / Math.max(q, 0.5) - 1, dt * 9); pl.vel.x *= k2; pl.vel.z *= k2; } } // energy drink, js/mod/shop.js
     const sx = pl.pos.x, sz = pl.pos.z, steps = Math.max(1, Math.ceil(Math.hypot(pl.vel.x, pl.vel.z) * dt / 0.12));
     for (let i = 0; i < steps; i++) { const ox = pl.pos.x, oz = pl.pos.z; pl.pos.x += pl.vel.x * dt / steps; pl.pos.z += pl.vel.z * dt / steps; pushOut(pl.pos, pl.pos.y); if (SC.floorAt(pl.pos.x, pl.pos.z, pl.pos.y) === -Infinity) { pl.pos.x = ox; pl.pos.z = oz; } }
     const g = SC.floorAt(pl.pos.x, pl.pos.z, pl.pos.y, pl.ground ? 0.55 : 0.3);
     if (pl.ground && pl.vy <= 0 && pl.pos.y - g < 0.5) { const slope = g - SC.floorAt(sx, sz, pl.pos.y, 0.55); if (Math.abs(slope) <= Math.min(0.12, 1.4 * Math.hypot(pl.pos.x - sx, pl.pos.z - sz))) pl.pos.y += slope * 0.65; const d = g - pl.pos.y; pl.pos.y += Math.abs(d) < 0.002 ? d : d * Math.min(1, dt * 16); } else {
       const was = pl.vy, oy = pl.pos.y; pl.vy -= 9.82 * dt; pl.pos.y += pl.vy * dt; if (pl.pos.y <= g) { if (!pl.ground && g - oy > 0.02) camOff = oy - g; pl.pos.y = g; pl.vy = 0; if (!pl.ground && was < -2.5) SC.sound('land', { vol: clamp(-was / 9, 0.2, 1) }); pl.ground = true; } else pl.ground = false;
     }
-    if (pl.pos.y < -15) SC.teleport(-3, 0, -7);
+    if (pl.pos.y < (SC.plan.town ? -90 : -15)) SC.teleport(-3, 0, -7);
     const sp = Math.hypot(pl.vel.x, pl.vel.z); if (pl.ground && sp > 0.6) { stepD += sp * dt; if (stepD > (sp > 3.6 ? 1.15 : 0.78)) { stepD = 0; const r = pl.room; SC.sound('step', { vol: sp > 3.6 ? 0.5 : 0.28, floor: r && !r.outdoor ? r.floor : 'grass' }); } }
     bob += sp * dt;
   }
@@ -291,6 +292,7 @@
     P.rooms.forEach((r) => { if (r.inst && r.props.visible && r.draw) r.inst.forEach((m) => { m.visible = frustum.intersectsBox(m.userData.box); }); });
     loose.forEach((r) => { if (r.obj) r.obj.visible = r === held || (r.room === SC.OUT ? !!SC.OUT.draw : r.room.draw > 1) || r.moving; });
     if (SC.preRender) SC.preRender(); // js/mod/hands.js
+    if (SC.town && SC.town.ready) SC.town.frame(); // js/mod/town.js
     if (SC.cull) SC.cull(cam); // js/core/cull.js
     SC.renderer.render(SC.scene, cam);
   };
@@ -298,7 +300,7 @@
   /* ---------- start ---------- */
   SC.boot = function (box) {
     const ren = (SC.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!SC.shot })); ren.setPixelRatio(Math.min(window.devicePixelRatio || 1, SC.maxPR || 1.5)); ren.outputEncoding = THREE.sRGBEncoding; ren.toneMapping = THREE.NoToneMapping; ren.setClearColor(0x8a857c, 1); /* neutral: hairline gaps do not flash. The sky is a dome made by js/mod/outside.js */ box.append(ren.domElement); SC.canvas = ren.domElement;
-    const sc = (SC.scene = new THREE.Scene()); sc.matrixWorldAutoUpdate = sc.autoUpdate = false; SC.camera = new THREE.PerspectiveCamera(72, 1, 0.05, 260); SC.loose = new THREE.Group(); sc.add(SC.loose);
+    const sc = (SC.scene = new THREE.Scene()); sc.matrixWorldAutoUpdate = sc.autoUpdate = false; SC.camera = new THREE.PerspectiveCamera(72, 1, 0.05, SC.plan.town ? 900 : 260); SC.loose = new THREE.Group(); sc.add(SC.loose); if (SC.plan.town) sc.fog = new THREE.Fog(new THREE.Color('#cfe1ee').convertSRGBToLinear(), 260, 760);
     sc.add(new THREE.HemisphereLight(0x8a8a8a, 0xffffff, 0.2)); const sun = (SC.sun = new THREE.DirectionalLight(0xfffaf2, 0.4)); sun.position.set(-5, 14, 6); const f = new THREE.DirectionalLight(0xf2f6ff, 0.18); f.position.set(6, -5, -7); sc.add(sun, f);
     const s = new THREE.Scene(), g = new THREE.BoxGeometry(10, 10, 10), b = (v) => new THREE.MeshBasicMaterial({ color: new THREE.Color(v, v, v), side: THREE.BackSide }); s.add(new THREE.Mesh(g, [b(0.55), b(0.62), b(0.68), b(0.24), b(0.62), b(0.55)])); const pg = new THREE.PMREMGenerator(ren); sc.environment = pg.fromScene(s, 0.03).texture; pg.dispose();
     const size = () => { const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight; ren.setSize(w, h, false); SC.camera.aspect = w / h; SC.camera.fov = SC.fov || (w < h ? 84 : 72); SC.camera.updateProjectionMatrix(); }; size(); addEventListener('resize', size); if (window.ResizeObserver) new ResizeObserver(size).observe(box);

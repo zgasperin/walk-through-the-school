@@ -51,7 +51,7 @@
   /* ---------- the school from outside: boxes from the plan, and the cloud ---------- */
   const lin = (c) => new THREE.Color(c).convertSRGBToLinear();
   function makeModel() {
-    const sc = new THREE.Scene(), rooms = P.rooms.filter((r) => (r.L === 'G' || r.L === 'F') && !r.outdoor && r.kind !== 'lift' && r.h > 1), n = rooms.length, x0 = Math.min(...rooms.map((r) => r.x0)), x1 = Math.max(...rooms.map((r) => r.x1)), z0 = Math.min(...rooms.map((r) => r.z0)), z1 = Math.max(...rooms.map((r) => r.z1)), c = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    const sc = new THREE.Scene(), rooms = P.rooms.filter((r) => (r.L === 'G' || r.L === 'F') && !r.outdoor && !r.away && r.kind !== 'lift' && r.h > 1), n = rooms.length, x0 = Math.min(...rooms.map((r) => r.x0)), x1 = Math.max(...rooms.map((r) => r.x1)), z0 = Math.min(...rooms.map((r) => r.z0)), z1 = Math.max(...rooms.map((r) => r.z1)), c = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
     sc.background = lin('#a9cfe8'); sc.fog = new THREE.Fog(sc.background, 220, 620); sc.add(new THREE.HemisphereLight(0xffffff, 0x9a9a80, 0.85)); const sun = new THREE.DirectionalLight(0xfff1d6, 0.9); sun.position.set(-60, 90, 40); sc.add(sun);
     const lam = (col, o) => new THREE.MeshLambertMaterial(Object.assign({ color: lin(col) }, o)), geo = new THREE.BoxGeometry(1, 1, 1), M = new THREE.Matrix4();
     const ground = new THREE.Mesh(new THREE.CircleGeometry(700, 40), lam('#86a562')); ground.rotation.x = -PI / 2; sc.add(ground); const yard = new THREE.Mesh(new THREE.CircleGeometry(75, 32), lam('#a9a79f')); yard.rotation.x = -PI / 2; yard.position.set(c.x, 0.05, c.z); sc.add(yard);

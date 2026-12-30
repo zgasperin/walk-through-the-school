@@ -314,7 +314,7 @@
   /* ================= evacuation plans ================= */
   const PW = 864, PH = 1008, frames = {};
   function frame(L) { // metres -> pixels of the level's drawing
-    if (frames[L]) return frames[L]; const l = P.rooms.filter((r) => r.L === L), x0 = Math.min(...l.map((r) => r.x0)), x1 = Math.max(...l.map((r) => r.x1)), z0 = Math.min(...l.map((r) => r.z0)), z1 = Math.max(...l.map((r) => r.z1)), k = Math.min((PW - 90) / (x1 - x0), (PH - 210) / (z1 - z0));
+    if (frames[L]) return frames[L]; const l = P.rooms.filter((r) => r.L === L && !r.away), x0 = Math.min(...l.map((r) => r.x0)), x1 = Math.max(...l.map((r) => r.x1)), z0 = Math.min(...l.map((r) => r.z0)), z1 = Math.max(...l.map((r) => r.z1)), k = Math.min((PW - 90) / (x1 - x0), (PH - 210) / (z1 - z0));
     return (frames[L] = { list: l, k, x: (x) => (PW - (x1 - x0) * k) / 2 + (x - x0) * k, z: (z) => 125 + ((PH - 210) - (z1 - z0) * k) / 2 + (z - z0) * k });
   }
   const levelTex = (L) => K.canvasTex('safety:plan' + L, PW, PH, (g) => {

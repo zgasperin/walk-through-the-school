@@ -51,6 +51,8 @@
     if (ix) { if (on) p.old = Array.from({ length: 36 }, (_, i) => ix.getX(p.at + i)); for (let i = 0; i < 36; i++) ix.setX(p.at + i, on ? p.old[0] : p.old[i]); ix.needsUpdate = true; }
     else { if (on) p.old = a.array.slice(p.at * 3, (p.at + 36) * 3); for (let i = 0; i < 108; i++) a.array[p.at * 3 + i] = on ? p.old[i % 3] : p.old[i]; a.needsUpdate = true; }
   }
+  // the dark pane that closes the same window seen from outside (core/world.js); with it gone one can look into the room
+  function outside(p, on) { const o = SC.outerPanes; if (!o || !o.mesh) return; const m = mid(p), q = p.out || (p.out = o.list.find((k) => k.al === p.al && Math.abs(k.c - p.c) < 0.3 && Math.abs(k.y - m[1]) < 0.5 && Math.abs(k.u - (p.al ? m[0] : m[2])) < 0.35)); if (!q) return; const ix = o.mesh.geometry.index; if (!q.old) q.old = Array.from({ length: 6 }, (_, i) => ix.getX(q.at + i)); for (let i = 0; i < 6; i++) ix.setX(q.at + i, on ? q.old[0] : q.old[i]); ix.needsUpdate = true; const r = q.room; r.openWin = Math.max(0, (r.openWin || 0) + (on ? 1 : -1)); }
   function walls(p) { // the collider of a glazing goes from end to end: put one behind every pane that is left
     if (p.frost) return; let s = p.solid;
     if (!s) { const m = mid(p); SC.near(m[0], m[2], 0.4, (o) => { if (!o.glass || o.ref) return; const u = p.al ? o.x : o.z, h = p.al ? o.hx : o.hz, n = Math.abs((p.al ? o.z : o.x) - p.c); if (n < 0.03 && (p.al ? o.hz : o.hx) < 0.05 && p.u0 > u - h - 0.02 && p.u1 < u + h + 0.02 && Math.abs(o.y - m[1]) < 0.1) s = o; }); if (!s) return; }
@@ -73,7 +75,7 @@
     p.root.add(p.rest); p.rest.updateMatrixWorld(true);
   }
   function smash(p) {
-    if (p.broken) return; p.broken = true; hide(p, true); walls(p); rest(p); const m = mid(p), far = Math.hypot(m[0] - SC.player.pos.x, m[2] - SC.player.pos.z);
+    if (p.broken) return; p.broken = true; hide(p, true); outside(p, true); walls(p); rest(p); const m = mid(p), far = Math.hypot(m[0] - SC.player.pos.x, m[2] - SC.player.pos.z);
     if (far < 22) { SC.sound('shatter', { at: m, vol: 0.9 }); fall((r) => { const u = p.u0 + r() * (p.u1 - p.u0), y = p.y0 + r() * (p.y1 - p.y0); return p.al ? [u, y, p.c] : [p.c, y, u]; }, Math.min(44, 10 + Math.round((p.u1 - p.u0) * (p.y1 - p.y0) * 22)), p.frost); }
   }
   function door(f) {
@@ -81,7 +83,7 @@
     if (!l.rests) { l.rests = []; const v = new THREE.Vector3(); l.m.forEach((q) => { const a = q.geometry.attributes.position, ix = q.geometry.index, n = ix ? ix.count : a.count; if (n % 36) return; for (let k = 0; k < n; k += 36) { const b = new THREE.Box3(); for (let i = k; i < k + 36; i++) b.expandByPoint(v.fromBufferAttribute(a, ix ? ix.getX(i) : i)); if (b.max.z - b.min.z > 0.03 || b.max.x - b.min.x < 0.1 || b.max.y - b.min.y < 0.1) continue; const o = new THREE.Mesh(jags({ al: true, c: (b.min.z + b.max.z) / 2, u0: b.min.x, u1: b.max.x, y0: b.min.y, y1: b.max.y }, f.name + k), clearMat()); q.parent.add(o); l.rests.push(o); } }); } l.rests.forEach((q) => { q.visible = true; }); if (f.redraw) f.redraw(); const a = f.rot * PI / 180, w = f.lw || 0.9, h = f.lh || 2, at = (r) => { const x = 0.12 + r() * (w - 0.24); return [f.x + Math.cos(a) * x, f.y + 0.25 + r() * (h - 0.5), f.z - Math.sin(a) * x]; };
     SC.sound('shatter', { at: [f.x + Math.cos(a) * w / 2, f.y + 1.2, f.z - Math.sin(a) * w / 2], vol: 0.9 }); fall(at, 34, false);
   }
-  function mendOne(p) { p.broken = false; if (p.f) { p.m.forEach((q) => { q.visible = true; }); (p.rests || []).forEach((q) => { q.visible = false; }); if (p.f.redraw) p.f.redraw(); return; } hide(p, false); walls(p); if (p.rest) { p.root.remove(p.rest); p.rest.children.forEach((q) => q.geometry.dispose()); p.rest = null; } }
+  function mendOne(p) { p.broken = false; if (p.f) { p.m.forEach((q) => { q.visible = true; }); (p.rests || []).forEach((q) => { q.visible = false; }); if (p.f.redraw) p.f.redraw(); return; } hide(p, false); outside(p, false); walls(p); if (p.rest) { p.root.remove(p.rest); p.rest.children.forEach((q) => q.geometry.dispose()); p.rest = null; } }
   G.smash = smash; G.door = door; G.mend = () => { panes.concat(leaves).forEach((p) => { if (p.broken) mendOne(p); }); };
 
   /* ---------- falling pieces: one mesh for all ---------- */

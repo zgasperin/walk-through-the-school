@@ -204,5 +204,5 @@
     strip(cuts, (c) => c.L === 'B' || c === stmCut);
     strip(stairs, (s) => s.y0 === LEVEL.B || s.y1 === LEVEL.B);
   }
-  SC.plan = { inside: true, basement: BASEMENT, LEVEL, rooms, byId, cuts, stairs, platforms, room, cut, door, gap, stair };
+  SC.plan = { inside: true, town: true, /* the surroundings, js/mod/town.js; false: bright panes and locked doors as before */ basement: BASEMENT, LEVEL, rooms, byId, cuts, stairs, platforms, room, cut, door, gap, stair };
 })();

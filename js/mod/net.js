@@ -23,7 +23,7 @@
   const cleanLook = (l) => { const o = {}; ['animal', 'colour', 'skin', 'sleeve'].forEach((k) => { o[k] = isObj(l) && int(l[k], 0, 31) ? l[k] : 0; }); return o; };
   const NID = /^[A-Za-z0-9_:#~>+.-]{1,64}$/, isNid = (v) => typeof v === 'string' && NID.test(v), isId = (v) => typeof v === 'string' && /^p\d{1,6}$/.test(v);
   let box = null;
-  function bounds() { if (box) return box; const b = [1e9, -16, 1e9, -1e9, 30, -1e9]; P.rooms.forEach((r) => { b[0] = Math.min(b[0], r.x0); b[2] = Math.min(b[2], r.z0); b[3] = Math.max(b[3], r.x1); b[5] = Math.max(b[5], r.z1); }); b[0] -= 30; b[2] -= 30; b[3] += 30; b[5] += 30; return (box = b); }
+  function bounds() { if (box) return box; const b = [1e9, -16, 1e9, -1e9, 30, -1e9]; P.rooms.forEach((r) => { b[0] = Math.min(b[0], r.x0); b[2] = Math.min(b[2], r.z0); b[3] = Math.max(b[3], r.x1); b[5] = Math.max(b[5], r.z1); }); b[0] -= 30; b[2] -= 30; b[3] += 30; b[5] += 30; if (P.town) { b[0] = -520; b[1] = -95; b[2] = -525; b[3] = 570; b[4] = 60; b[5] = 565; } return (box = b); }
   const inside = (x, y, z) => { const b = bounds(); return num(x, b[0], b[3]) && num(y, b[1], b[4]) && num(z, b[2], b[5]); };
   const isPose = (p) => Array.isArray(p) && p.length === 7 && inside(p[0], p[1], p[2]) && p.slice(3).every((v) => num(v, -1.01, 1.01)) && Math.abs(Math.hypot(p[3], p[4], p[5], p[6]) - 1) < 0.05;
   const r3 = (v) => Math.round(v * 1000) / 1000, r4 = (v) => Math.round(v * 10000) / 10000;
@@ -123,7 +123,7 @@
 
   /* ---------- new things ---------- */
   // Only what the game itself makes while playing: these, and the small loose things of the school (drawers, boxes and bags give them back).
-  const SPAWNS = new Set(('bl_paintbomb bl_slimebomb bl_confetti apple backpack ball_small banana banana_peel bandage_roll book bottle calculator cap chalk cup drink_can en_sheet eraser_sponge extinguisher2 fl_brush fl_driver fl_hammer fl_keyring fl_pliers fl_print fl_tape fl_wrench fn_ball fn_balloon fn_cushion fn_plane folder glass_cup h1_picture h1_sheet juice_box kt_coin kt_cup lib_paper lift_duck lk_duck lk_musicbox lk_note lk_oldsandwich lk_squeaky lunch_tray mug notebook of_coin of_cup of_driver of_key of_letter of_page of_roller of_sheet of_stamp of_wrench paper_ball paper_football paper_plane paper_towel pen pencil_case phone plant_loose plant_pot ruler_set rubik sandwich scarf school_bag scissors st_bunny st_chicken st_crown st_flowers st_foil st_tophat stapler tape_roll tennis_ball textbook umbrella2 umbrella2_open water_bottle wc_towel xmas_bauble').split(' '));
+  const SPAWNS = new Set(('shop_energy shop_gum shop_crisps shop_choc shop_roll shop_water school_bag bl_zapper bl_rattler bl_thumper bl_paintbomb bl_slimebomb bl_confetti apple backpack ball_small banana banana_peel bandage_roll book bottle calculator cap chalk cup drink_can en_sheet eraser_sponge extinguisher2 fl_brush fl_driver fl_hammer fl_keyring fl_pliers fl_print fl_tape fl_wrench fn_ball fn_balloon fn_cushion fn_plane folder glass_cup h1_picture h1_sheet juice_box kt_coin kt_cup lib_paper lift_duck lk_duck lk_musicbox lk_note lk_oldsandwich lk_squeaky lunch_tray mug notebook of_coin of_cup of_driver of_key of_letter of_page of_roller of_sheet of_stamp of_wrench paper_ball paper_football paper_plane paper_towel pen pencil_case phone plant_loose plant_pot ruler_set rubik sandwich scarf school_bag scissors st_bunny st_chicken st_crown st_flowers st_foil st_tophat stapler tape_roll tennis_ball textbook umbrella2 umbrella2_open water_bottle wc_towel xmas_bauble').split(' '));
   const BIG = { h1_picture: 1.6, h1_sheet: 1, fl_print: 0.6, fn_balloon: 0.9, fn_ball: 0.3 }; // sizes made up while playing
   const PROPS = ['tx', 'c', 'v', 'i', 'n', 's', 'l', 'e', 't', 'f', 'live'], EXCLUDE = new Set(['key_fob', 'nuke_key', 'hydrant_nozzle', 'shard']), KEY = /^[A-Za-z0-9_]{1,12}$/, COLOR = /^#[0-9a-fA-F]{6}$/;
   const homes = new Map(), dims = (s) => [s.w, s.h, s.d].sort((a, b) => b - a);
@@ -565,7 +565,7 @@
     for (const [k, q] of states) if (JSON.stringify(q.get()) !== q.start) return 'state ' + k; return '';
   }
   net.changed = changed;
-  const version = () => 'mp6.' + P.rooms.length + '.' + P.cuts.length + '.' + ((window.SC_LAYOUT && window.SC_LAYOUT.saved) || '') + '.' + SC.fixtures.filter((f) => f.nid && f.nid.indexOf('>') < 0).length;
+  const version = () => 'mp7.' + P.rooms.length + '.' + P.cuts.length + '.' + ((window.SC_LAYOUT && window.SC_LAYOUT.saved) || '') + '.' + SC.fixtures.filter((f) => f.nid && f.nid.indexOf('>') < 0).length;
   // the school must be complete first; it is furnished faster while somebody waits for it
   function whenReady(me, go) {
     if (furnished) return go(); if (wasPlaying === undefined) wasPlaying = SC.playing; SC.playing = false;
