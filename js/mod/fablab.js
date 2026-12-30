@@ -669,7 +669,7 @@
       s.fragmentShader = 'varying vec3 vFP; varying vec3 vFE;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFP.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFP.y;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFP.z;')
         .replace('#include <emissivemap_fragment>', map ? 'totalEmissiveRadiance = vFE * texture2D(map, vUv).rgb;' : 'totalEmissiveRadiance = vFE;');
     };
-    m.customProgramCacheKey = () => 'sc-fl' + (map ? 1 : 0) + (surf ? 's' : ''); vmats.set(key, m); return m;
+    m.customProgramCacheKey = () => 'sc-fl' + (map ? 1 : 0) + (surf ? 's' : '') + SC.ruinKey(m); vmats.set(key, m); return m;
   }
   const texOf = (m) => m.map || m.emissiveMap, repeats = (t) => t.wrapS === THREE.RepeatWrapping;
   function atlas(recs) {

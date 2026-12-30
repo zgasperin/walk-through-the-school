@@ -291,6 +291,7 @@
     SC.scene.children.forEach((o) => { if (o.visible) o.updateMatrixWorld(); });
     P.rooms.forEach((r) => { if (r.inst && r.props.visible && r.draw) r.inst.forEach((m) => { m.visible = frustum.intersectsBox(m.userData.box); }); });
     loose.forEach((r) => { if (r.obj) r.obj.visible = r === held || (r.room === SC.OUT ? !!SC.OUT.draw : r.room.draw > 1) || r.moving; });
+    if (SC.warm && !SC.warm.ok()) return; // js/core/warm.js: the graphics card is not ready for this picture yet
     if (SC.preRender) SC.preRender(); // js/mod/hands.js
     if (SC.town && SC.town.ready) SC.town.frame(); // js/mod/town.js
     if (SC.cull) SC.cull(cam); // js/core/cull.js

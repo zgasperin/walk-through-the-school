@@ -185,7 +185,7 @@
     const off = []; (s.R.r.inst || []).forEach((q) => { if (!q.visible) { q.visible = true; off.push(q); } }); const cv = cloud.visible; cloud.visible = false;
     ren.getViewport(keep); ren.setViewport(0, 0, RT / pr, RT / pr); ren.render(SC.scene, c); ren.copyFramebufferToTexture(new THREE.Vector2(0, 0), m.tex); ren.setViewport(keep); off.forEach((q) => { q.visible = false; }); cloud.visible = cv;
   }
-  function maskOf(m) { if (m.cx) return m.cx; const c = document.createElement('canvas'); c.width = 120; c.height = 192; m.cx = c.getContext('2d'); m.mask = new THREE.CanvasTexture(c); m.mat.uniforms.mask.value = m.mask; clean(m); return m.cx; }
+  function maskOf(m) { if (m.cx) return m.cx; const c = document.createElement('canvas'); c.width = 120; c.height = 192; m.cx = c.getContext('2d', { willReadFrequently: false }); m.mask = new THREE.CanvasTexture(c); m.mat.uniforms.mask.value = m.mask; clean(m); return m.cx; }
   function clean(m) { m.cx.fillStyle = '#fff'; m.cx.fillRect(0, 0, 120, 192); m.mask.needsUpdate = true; m.drawn = false; }
   const ray = new THREE.Vector3();
   function finger(s) { // the finger follows the crosshair

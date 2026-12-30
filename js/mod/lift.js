@@ -19,7 +19,7 @@
       s.uniforms.uLift = uni; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform ' + glsl[0] + ' uLift;')
         .replace(/vec3 outgoingLight = ([^;]*?)\s*\+\s*totalEmissiveRadiance;/, 'vec3 outgoingLight = ($1) * ' + glsl[1] + ' + totalEmissiveRadiance;');
     };
-    c.customProgramCacheKey = () => (sf ? key + '-sf' : key); return c;
+    c.customProgramCacheKey = () => (sf ? key + '-sf' + SC.ruinKey(m) : key); return c;
   }
   const own = (m) => { if (m.isMeshBasicMaterial) return m; let c = owned.get(m); if (!c) { c = ownLight(m, 'liftcab', CAB, ['vec3', 'uLift']); owned.set(m, c); owned.set(c, c); } return c; };
   const ownAll = (g) => { g.traverse((m) => { if (m.isMesh) m.material = own(m.material); }); return g; };

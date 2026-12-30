@@ -62,7 +62,7 @@
     const plate = make({ map: K.canvasTex('lk:plates', 1024, 1024, atlas), roughness: 0.4 }), base = plate.onBeforeCompile;
     plate.onBeforeCompile = (s) => { base(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCell;').replace('#include <uv_vertex>', `#include <uv_vertex>
       { float cx = mod(aCell + 0.5, ${AC}.0) - 0.5, cy = floor((aCell + 0.5) / ${AC}.0); vUv = vec2((cx + 0.03 + uv.x * 0.94) / ${AC}.0, 1.0 - (cy + 0.95 - uv.y * 0.9) / ${AR}.0); }`); };
-    plate.customProgramCacheKey = () => 'sc-lkplate';
+    plate.customProgramCacheKey = () => 'sc-lkplate' + SC.ruinKey(plate);
     const notes = make({ map: K.canvasTex('lk:notes', 512, 256, (g) => COMBOS.forEach((c, i) => { if (!live(ROWS[c[0]])) return; const x = (i % 4) * 128, y = i > 3 ? 128 : 0, l = labels[labelOf(c)].t; g.fillStyle = ['#f3e36a', '#f7b7c4', '#b9e08a', '#9fd6ee'][i % 4]; g.fillRect(x, y, 128, 128); g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(x, y, 128, 20); g.fillStyle = '#23304e'; g.textAlign = 'center'; g.font = 'italic 24px "Segoe Print", "Comic Sans MS", cursive'; g.fillText('omarica', x + 64, y + 44); g.font = 'italic bold 28px "Segoe Print", "Comic Sans MS", cursive'; g.fillText(l, x + 64, y + 74); g.fillText(c[2].split('').join(' '), x + 64, y + 112); })), roughness: 0.9 });
     return (M = { body, leaf, plate, notes });
   }

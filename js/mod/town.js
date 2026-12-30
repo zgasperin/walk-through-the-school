@@ -134,7 +134,7 @@
   }
   function build(j, b, img) {
     D = T.data = j; H = new Int16Array(b); M = D.m; S = D.step; X0 = D.cx - D.half; Z0 = D.cz - D.half; feet = P.rooms.filter((r) => !r.away && (r.L === 'G' || r.secret)).map((r) => [r.x0 - 0.1, r.z0 - 0.1, r.x1 + 0.1, r.z1 + 0.1]);
-    hollows(); root.name = 'town'; makeSky(); ground(img); houses(); trees(); rest(); solids.forEach((s) => { const k = Math.floor(s[0] / 16) + ',' + Math.floor(s[1] / 16); (cells.get(k) || cells.set(k, []).get(k)).push(s); });
+    hollows(); root.name = 'town'; makeSky(); ground(img); houses(); trees(); rest(); T.solids = solids; solids.forEach((s) => { const k = Math.floor(s[0] / 16) + ',' + Math.floor(s[1] / 16); (cells.get(k) || cells.set(k, []).get(k)).push(s); });
     SC.OUT.group.add(root); root.updateMatrixWorld(true); SC.terrain = (x, z, y) => { if (T.far(x, z) || (under(x, z))) return -Infinity; /* inside the rooms have floors of their own */ const h = T.height(x, z); if (h < -20 && swim(x, z, h)) return -Infinity; return y == null ? h : Math.max(h, roofAt(x, z, y)); }; T.ready = true; SC.setTime(SC.hour); SC.emit('town');
   }
   SC.on('world', () => { if (early) { now(); return; } T.loading = load().catch((e) => { console.error('town', e); }); });

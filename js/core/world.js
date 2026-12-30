@@ -35,8 +35,9 @@
   /* The ruin after the secret button (js/mod/nuke.js): broken plaster with burnt brick behind it, everything dark and dusty.
      Walls stay closed, because the rooms behind them are not drawn; only glass, lamps and the ceilings under the roof get real holes. Only while it is
      needed: a shader that can leave out dots is slower. scRuin 0..1 = how broken. Materials with userData.whole (players, hands) stay whole. */
-  let ruined = false, blots = null;
-  const broken = (m) => !m.userData.whole && (m.userData.ruin || (ruined && !m.userData.fine));
+  let ruined = false, trying = false, blots = null; const uBlot = { value: null }; // trying: js/core/warm.js prepares the broken kinds while the school is still whole
+  const broken = (m) => !m.userData.whole && (m.userData.ruin || ((ruined || trying) && !m.userData.fine));
+  SC.ruinKey = (m) => (broken(m) ? '-ruin' : ''); // for materials with their own customProgramCacheKey
   function blotTex() { // soft spots that repeat without a seam
     if (blots) return blots; const n = 128, d = new Uint8Array(n * n * 4), r = SC.rng(19), g = [4, 9, 22].map((k) => ({ k, v: Array.from({ length: k * k }, () => r()) })), sm = (t) => t * t * (3 - 2 * t);
     const at = (q, x, y) => { const a = x * q.k, b = y * q.k, X = Math.floor(a), Y = Math.floor(b), u = sm(a - X), w = sm(b - Y), h = (i, j) => q.v[(j % q.k) * q.k + i % q.k]; return (h(X, Y) * (1 - u) + h(X + 1, Y) * u) * (1 - w) + (h(X, Y + 1) * (1 - u) + h(X + 1, Y + 1) * u) * w; };
@@ -45,8 +46,8 @@
   }
   // 2: glass and lamps break, 1: walls (Mesher) show brick, 0: everything else is burnt black. A number for one shader, not three shaders: preparing them takes time
   const ruinKind = (m) => (m.transparent || (m.emissive && m.emissiveIntensity > 0.2 && m.emissive.r + m.emissive.g + m.emissive.b > 0.3) ? 2 : m.userData.wall ? 1 : 0);
-  function ruinShader(s, kind) {
-    s.uniforms.scBlot = { value: blotTex() }; s.uniforms.scKind = { value: kind };
+  function ruinShader(s) {
+    uBlot.value = blotTex();
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float scRuin, scKind; uniform sampler2D scBlot;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         vec3 rn = cross(dFdx(scW), dFdy(scW)); float rF = step(0.6 * length(rn), abs(rn.y)), rL = 9.0, rH = 0.0;
@@ -73,18 +74,26 @@
   // The graphics card needs a moment for every new kind of material: SC.ruinWarm() prepares the next one (one for each kind the school uses now, broken
   // and whole), so that neither the bang nor the way back stops the picture. Returns false when all are ready. They are kept for the next time.
   let kinds = null; const ready = new Set();
+  function warmMesh(o, m, how) { const c = m.clone(); c.userData = m.userData.surf == null ? {} : { surf: m.userData.surf }; if (m.userData.wall) c.userData.wall = true; c.userData[how] = true; patch(c); const w = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, c, 1) : new THREE.Mesh(o.geometry, c); if (o.isInstancedMesh && o.instanceColor) w.setColorAt(0, new THREE.Color(1, 1, 1)); w.userData.warm = true; return w; }
+  // the broken kinds of all materials at once, in the background (js/core/warm.js): first those that were seen already, then those of rooms nobody has been in. The whole kinds are ready anyway.
+  function warmAll() {
+    const P2 = SC.renderer.properties, soon = [], later = []; SC.scene.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh || !o.material || o.userData.warm) return; let fresh = false, seen = false; [].concat(o.material).forEach((m) => { if (!m.userData.sc || m.userData.whole || m.userData.ruin || m.userData.fine) return; if (P2.get(m).currentProgram) seen = true; const key = SC.warm.sig(o, m); if (!ready.has(key)) { ready.add(key); fresh = true; } }); if (fresh) (seen ? soon : later).push(o); });
+    SC.warm.put(soon.concat(later), (on) => { trying = on; });
+  }
+  let atOnce = false;
   SC.ruinWarm = () => {
+    if (atOnce) { if (SC.warm.waiting > 0) return true; return (atOnce = false); }
+    if (!kinds && SC.warm && SC.warm.step) { warmAll(); atOnce = true; return true; }
     if (!kinds) { kinds = []; const P2 = SC.renderer.properties, seen = new Set(); SC.scene.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh || !o.material || o.userData.warm) return; [].concat(o.material).forEach((m) => { if (!m.userData.sc || m.userData.whole || m.userData.ruin) return; const p = P2 && P2.get(m).currentProgram; if (!p) return; const key = p.cacheKey; if (seen.has(key) || ready.has(key)) return; seen.add(key); kinds.push([o, m, key, 'ruin'], [o, m, key, 'fine']); }); }); }
     if (SC.warmed) SC.warmed.visible = false; const k = kinds.shift(); if (!k) { kinds = null; return false; }
-    const [o, m, key, how] = k, c = m.clone(); c.userData = m.userData.surf == null ? {} : { surf: m.userData.surf }; if (m.userData.wall) c.userData.wall = true; c.userData[how] = true; patch(c); ready.add(key);
-    const w = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, c, 1) : new THREE.Mesh(o.geometry, c); if (o.isInstancedMesh && o.instanceColor) w.setColorAt(0, new THREE.Color(1, 1, 1)); w.userData.warm = true; w.frustumCulled = false; w.matrixAutoUpdate = false; w.matrix.makeScale(0, 0, 0); w.matrixWorld.copy(w.matrix); SC.scene.add(w); SC.warmed = w; return true;
+    const [o, m, key, how] = k, w = warmMesh(o, m, how); ready.add(key); w.frustumCulled = false; w.matrixAutoUpdate = false; w.matrix.makeScale(0, 0, 0); w.matrixWorld.copy(w.matrix); SC.scene.add(w); SC.warmed = w; return true;
   };
   function patch(m) {
     if (!m || m.userData.sc || !(m.isMeshStandardMaterial || m.isMeshPhongMaterial || m.isMeshLambertMaterial)) return m;
     m.userData.sc = true;
     const sf = m.userData.surf != null && m.isMeshStandardMaterial && !!RE.surf;
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, U);
+      Object.assign(s.uniforms, U, { scBlot: uBlot, scKind: { value: ruinKind(m) } }); // the last two are for the ruin: always there, because three.js keeps one set for all programs of a material
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 scW;')
         .replace('#include <project_vertex>', `#include <project_vertex>
           { vec4 q = vec4(transformed, 1.0); vec3 n = normal;
@@ -99,7 +108,7 @@
             return texture2D(scL, vec2(g.x / ${NX}.0, (g.y + l * ${NZ}.0) / ${NZ * 3}.0)).rgb * 2.0 * scGain; }`)
         .replace(/vec3 outgoingLight = ([^;]*?)\s*\+\s*totalEmissiveRadiance;/, 'vec3 outgoingLight = ($1) * scLight() + totalEmissiveRadiance;');
       if (sf) { surfShader(s); s.fragmentShader = s.fragmentShader.replace(/(vec3 outgoingLight = [^;]*;)/, '$1\n{ float h = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (h > 0.6) outgoingLight *= (0.6 + 0.4 * (1.0 - exp((0.6 - h) / 0.4))) / h; }'); } // bright whites keep their detail
-      if (broken(m)) ruinShader(s, ruinKind(m));
+      if (broken(m)) ruinShader(s);
     };
     m.customProgramCacheKey = () => (sf ? 'sc-sf' : 'sc') + (broken(m) ? '-ruin' : '');
     return m;
