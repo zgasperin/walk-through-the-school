@@ -579,9 +579,11 @@
     const led = M('#ffffff', { rough: 0.6, emissive: '#f3f8ff', glow: 0.9 });
     const milk = new THREE.Group(), mm = M('#dfe9ee', { rough: 0.5, emissive: '#dfe9ee', glow: 0.5 }); // milk glass behind the two windows that have a wall behind them in the school
     K.box(milk, 0.56, 2.4, 0.01, 6.05, 0.58, -0.185, mm); K.box(milk, 0.01, 1.04, 2.34, 7.3 + 0.235, 2.1, 8.9, mm);
+    // only for drawing: the raised floor starts inside the wall to the lab, not in its surface (two surfaces in one plane flicker while one walks), and stands out 2 mm towards the office
+    const edge = (f) => (f.id === 'annex' ? Object.assign({}, f, { z0: f.z0 + 0.02 }) : f.id === 'office-door' ? Object.assign({}, f, { x0: f.x0 - 0.002 }) : f);
     [[LAB, ['north', 'east', 'south', 'west'], ['main'], 'main'], [ANX, ['annex-east', 'annex-south', 'annex-west'], ['annex', 'office-door'], 'annex'], [OFF, ['office-east', 'office-south', 'office-west', 'office-north'], ['office'], 'office']].forEach(([room, walls, floors, ceil], n) => {
       const list = walls.map((id) => RE.tx('arch:wall', () => RE.buildWall(W[id], roomInfo))), fl = DATA.arch.floors.filter((f) => floors.includes(f.id)), c = DATA.arch.ceilings.find((q) => q.id === ceil);
-      list.push(RE.tx('arch:floor', () => RE.buildFloor({ arch: { floors: fl }, floor: DATA.floor })), RE.tx('arch:ceiling', () => RE.buildCeiling({ arch: { ceilings: [c] }, ceiling: DATA.ceiling }))); if (!n) list.push(milk);
+      list.push(RE.tx('arch:floor', () => RE.buildFloor({ arch: { floors: fl.map(edge) }, floor: DATA.floor })), RE.tx('arch:ceiling', () => RE.buildCeiling({ arch: { ceilings: [c] }, ceiling: DATA.ceiling }))); if (!n) list.push(milk);
       const b = put(room, list); room.lampMat = led.clone(); room.lampMat.userData = {}; SC.patch(room.lampMat); b.traverse((m) => { if (m.material === led) m.material = room.lampMat; }); b.children.forEach((m) => { m.matrixAutoUpdate = false; }); room.arch.add(b);
       fl.forEach((f) => { const r = rect(f.x0, f.z0, f.x1, f.z1); SC.addFloor(r[0], r[1], r[2], r[3], f.y || 0); SC.solid(r[0], (f.y || 0) - 0.3, r[1], r[2], f.y || 0, r[3], { walk: true }); });
       const r = rect(c.x0, c.z0, c.x1, c.z1); SC.solid(r[0], c.y, r[1], r[2], c.y + 0.12, r[3], { walk: true });

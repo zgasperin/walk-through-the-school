@@ -228,6 +228,7 @@
   /* ---------- pieces of scenery ---------- */
   // wall quads with a wall style, from (ax,az) to (bx,bz), outside on the side of (nx,nz)
   const wq = (M, s, ax, az, bx, bz, nx, nz, y0, y1, u0) => { const L = Math.hypot(bx - ax, bz - az), a = u0 || 0; M.quad(sty(s), [ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], [nx, 0, nz], [[a / 4, y0 / 3], [(a + L) / 4, y0 / 3], [(a + L) / 4, y1 / 3], [a / 4, y1 / 3]]); };
+  // a post ends 2 mm in front of its wall: the dining hall uses the same plane from the other side, there its back would flicker
   const post = (M, s, x0, z0, x1, z1) => { wq(M, s, x0, z0, x1, z0, 0, -1, 0, 3, 0); wq(M, s, x1, z0, x1, z1, 1, 0, 0, 3, x1 - x0); wq(M, s, x1, z1, x0, z1, 0, 1, 0, 3, 0.1); wq(M, s, x0, z1, x0, z0, -1, 0, 0, 3, x1 - x0); };
   const strip = (g, x0, z0, x1, z1, col) => (Math.abs(x1 - x0) > Math.abs(z1 - z0) ? B(g, Math.abs(x1 - x0), 0.007, 0.07, (x0 + x1) / 2, 0, z0, col || 'strip') : B(g, 0.07, 0.007, Math.abs(z1 - z0), x0, 0, (z0 + z1) / 2, col || 'strip'));
   const line = (g, x0, z0, x1, z1) => (Math.abs(x1 - x0) > Math.abs(z1 - z0) ? B(g, Math.abs(x1 - x0), 0.02, 0.045, (x0 + x1) / 2, 2.98, z0, 'black') : B(g, 0.045, 0.02, Math.abs(z1 - z0), x0, 2.98, (z0 + z1) / 2, 'black'));
@@ -341,7 +342,7 @@
     carve(r, [{ side: 'n', a: -3, b: -0.12, s: 'brick' }, { side: 'n', a: 22.65, b: 23.3, s: 'plain' }], sk);
     R.scene((g) => {
       const M = new SC.Mesher(); sk.forEach((q) => skylight(g, M, q[0] + 3, q[1] + 3, q[2] + 3, q[3] + 3));
-      post(M, 'orange', 3.24, 2.62, 3.64, 3.0); post(M, 'orange', 25.36, 2.62, 25.76, 3.0); post(M, 'brick', 14.03, 2.5, 14.97, 3.0); galleryCorner(R, g, M, 3, 3, -1); galleryCorner(R, g, M, 26, 3, 1); addM(g, M);
+      post(M, 'orange', 3.24, 2.62, 3.64, 2.998); post(M, 'orange', 25.36, 2.62, 25.76, 2.998); post(M, 'brick', 14.03, 2.5, 14.97, 2.998); galleryCorner(R, g, M, 3, 3, -1); galleryCorner(R, g, M, 26, 3, 1); addM(g, M);
       B(g, 0.38, 3, 0.03, 14.5, 0, 2.49, 'dgreen'); [0.95, 2.05].forEach((y) => B(g, 0.38, 0.012, 0.034, 14.5, y, 2.489, 'black')); [-1, 1].forEach((k) => B(g, 0.02, 3, 0.035, 14.5 + k * 0.2, 0, 2.492, 'black')); B(g, 1.0, 0.07, 0.03, 14.5, 0, 2.49, 'base');
       beam(g, 3, 2.74, 26, 3); strip(g, 3.3, 2.4, 14.0, 2.4); strip(g, 15, 2.4, 25.7, 2.4); strip(g, 3, 0, 3, 3, 'steel'); strip(g, 26, 0, 26, 2.8, 'steel'); line(g, 26, 0, 26, 3); line(g, 0, 2.98, 3, 2.98); line(g, 26, 2.98, 29, 2.98);
       B(g, 2.8, 0.08, 0.015, 1.45, 0, 0.008, 'base'); plane(g, 'banner', 2.5, 0.69, 1.52, 2.5, 0.05, [0.03, 0, 0]); board(g, 1.52, 1.52, 0.004, 0, 2.4, 1.05, 'wood');
@@ -381,7 +382,7 @@
     open(win.x0, win.y0, 28.38, win.x1, win.y1, 28.8); SC.glazing(r.arch, win, { colour: '#e4e2dc', mull: 1.25, pane: SC.plan.inside && SC.frosted() }); r.windows.push(win); SC.relight(r);
     slantCorner(R); r.arch.traverse((m) => { if (!m.isMesh) return; const p = m.geometry.attributes.position; for (let i = 0; i + 3 < p.count; i += 4) if ([0, 1, 2, 3].every((k) => Math.abs(p.getZ(i + k) - 22.5) < 1e-3 && p.getX(i + k) > -0.001 && p.getX(i + k) < 0.101 && p.getY(i + k) < F + 3.01)) { for (let k = 0; k < 4; k++) p.setXYZ(i + k, 0, F, 22.5); p.needsUpdate = true; } }); // the jamb of the opening to the south corridor would stand free in front of the slant
     R.scene((g) => {
-      const M = new SC.Mesher(); sk.forEach((q) => skylight(g, M, q[0] + 3, q[1], q[2] + 3, q[3])); post(M, 'orange', 2.62, 0.24, 3.0, 0.64); post(M, 'orange', 2.66, 10.84, 3.0, 11.3); addM(g, M);
+      const M = new SC.Mesher(); sk.forEach((q) => skylight(g, M, q[0] + 3, q[1], q[2] + 3, q[3])); post(M, 'orange', 2.62, 0.24, 2.998, 0.64); post(M, 'orange', 2.66, 10.84, 2.998, 11.3); addM(g, M);
       beam(g, 2.74, 0, 3, 11.3); strip(g, 2.4, 0.3, 2.4, 11.2); strip(g, 0, 0.02, 3, 0.02, 'steel'); strip(g, 0, 22.5, 2.6, 22.5, 'steel'); strip(g, 3, 22.8, 3, 25.3, 'steel'); strip(g, 0, 26.2, 0, 28.4, 'steel'); line(g, 0, 22.5, 3, 22.5); line(g, 2.98, 22.6, 2.98, 25.3); line(g, 0, 25.4, 3, 25.4);
       B(g, 0.05, 0.08, 1.25, 0.008, 0, 0.67, 'base'); board(g, 0, 1.5, 0.67, 90, 1.02, 0.72, 'woodD'); { const s = at(g, 0.028, 1.77, 0.67, 90); plane(s, 'h0', 0.48, 0.09, -0.25, 0, 0); plane(s, 'h1', 0.4, 0.09, 0.27, 0, 0); }
       { const s = at(g, 0.01, 1.5, 8.2, 90); B(s, 0.56, 0.42, 0.02, 0, -0.21, 0, 'steel'); plane(s, 'plan', 0.5, 0.36, 0, 0, 0.012); }
@@ -414,7 +415,7 @@
   SC.fill('F-CE', (R, r) => {
     tick(); carve(r, [{ side: 'e', a: 6.5, b: 7.4, s: 'brick' }, { side: 'e', a: 13.9, b: 14.8, s: 'brick' }, { side: 'e', a: 21.3, b: 22.5, s: 'brick' }]);
     R.scene((g) => {
-      const M = new SC.Mesher(); post(M, 'orange', 0, 0.24, 0.38, 0.64); post(M, 'orange', 0, 10.84, 0.34, 11.3); addM(g, M);
+      const M = new SC.Mesher(); post(M, 'orange', 0.002, 0.24, 0.38, 0.64); post(M, 'orange', 0.002, 10.84, 0.34, 11.3); addM(g, M);
       beam(g, 0, 0, 0.26, 11.3); strip(g, 0.6, 0.3, 0.6, 11.2); strip(g, 0, 0.02, 3, 0.02, 'steel'); line(g, 0, 0.02, 3, 0.02); arrows(g, 1.6, 9.2, 0); arrows(g, 1.6, 1.2, 0); vent(g, 2.2, 2.6, 0); vent(g, 2.2, 8.2, 0); vent(g, 2.2, 16.4, 0); speaker(g, 0.01, 2.42, 11.7, 90); clock(R, g, 1.5, 10.4, 'z'); poster(g, 'p1', 0.38, 1.52, 0.44, 90, 0.34); poster(g, 'n8', 2.995, 1.6, 21.8, 270, 0.21);
     }, [[0, 0, 0.24, 0.38, 3, 0.64], [0, 0, 10.84, 0.34, 3, 11.3]]);
     bench(R, 0.225, 15.95, 90); bench(R, 0.225, 18.38, 90); bench(R, 0.225, 20.26, 90, 1.3);

@@ -311,7 +311,9 @@
             // split at 3 m so tall rooms do not stretch the pattern
             const parts = r.h > 3.05 && y0 < yb + 3 && y1 > yb + 3 ? [[y0, yb + 3], [yb + 3, y1]] : [[y0, y1]];
             parts.forEach(([p, q]) => M.quad(p >= yb + 3 - 1e-3 && r.kind !== 'stairs' ? skin(K.mat(r.kind === 'gym' ? '#d9d5ca' : '#e6e3db', { rough: 0.85 }), 'paint') : wm, pt(u0, p, inn), pt(u1, p, inn), pt(u1, q, inn), pt(u0, q, inn), N(-dir), [uv(u0, p), uv(u1, p), uv(u1, q), uv(u0, q)]));
-            if (sg.ext) { const e0 = i === 0 && sg.a === a ? 0.3 : 0, e1 = i === us.length - 2 && sg.b === b ? 0.3 : 0, lo = y0 <= yb + 0.01 ? y0 - (r.L === 'F' ? 0.62 : 0.1) : y0, hi = y1 + (y1 > yt - 0.01 ? 0.6 : 0); (SC.outMesher).quad(y0 > yb + 2.7 || y1 < yb + 0.96 ? facade2 : facade, pt(u0 - e0, lo, out), pt(u1 + e1, lo, out), pt(u1 + e1, hi, out), pt(u0 - e0, hi, out), N(dir)); }
+            if (sg.ext) { const e0 = i === 0 && sg.a === a ? 0.3 : 0, e1 = i === us.length - 2 && sg.b === b ? 0.3 : 0, lo = y0 <= yb + 0.01 ? y0 - (r.L === 'F' ? 0.62 : 0.1) : y0, hi = y1 + (y1 > yt - 0.01 ? 0.6 : 0); const wallOut = (p, q, w) => (SC.outMesher).quad(y0 > yb + 2.7 || y1 < yb + 0.96 ? facade2 : facade, pt(p, w, out), pt(q, w, out), pt(q, hi, out), pt(p, hi, out), N(dir));
+              // above the fab lab annex the outer wall is also the annex's inner wall: it starts over the ceiling there, otherwise both flicker
+              const X = P.byId['G-LABX'], p = u0 - e0, q = u1 + e1, k = X && r.L === 'F' && alongX && lo < 3.3 && Math.abs(out - X.z0) < 0.02 && p < X.x1 && q > X.x0 ? Math.min(q, X.x1 + 0.3) : null; if (k == null) wallOut(p, q, lo); else { wallOut(p, k, 3.3); if (q > k) wallOut(k, q, lo); } }
             if (run && Math.abs(run.y1 - y0) < 1e-4) run.y1 = y1; else { run = { u0, u1, y0, y1 }; runs.push(run); }
           }
         }

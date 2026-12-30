@@ -338,7 +338,7 @@
   function board(R, r, still, x, z, rot) {
     const s = sub(still, x, 0, z, rot), h = 0.56, w = h * PW / PH, y = 1.3, L = r.L, F = frame(L), a = rot * DEG, dx = F.x(r.x0 + x + Math.sin(a) * 0.5) / PW - 0.5, dy = 0.5 - F.z(r.z0 + z + Math.cos(a) * 0.5) / PH;
     K.box(s, w + 0.04, h + 0.04, 0.016, 0, y - 0.02, 0.008, C('lgrey')); K.cyl(s, 0.0085, 0.002, dx * w, y + h / 2 + dy * h, 0.0185, C('dot'), { axis: 'z', seg: 14 });
-    const m = new THREE.Mesh(plane(), K.mat('#ffffff', { map: levelTex(L), rough: 0.35 })); m.scale.set(w, h, 1); m.userData.x = [x, y + h / 2, z, a]; const q = new THREE.Group(); q.position.set(x + Math.sin(a) * 0.017, y + h / 2, z + Math.cos(a) * 0.017); q.rotation.y = a; q.add(m); still.userData.extra.push(q);
+    const m = new THREE.Mesh(plane(), K.mat('#ffffff', { map: levelTex(L), rough: 0.35 })); m.scale.set(w, h, 1); m.userData.x = [x, y + h / 2, z, a]; const q = new THREE.Group(); q.position.set(x + Math.sin(a) * 0.018, y + h / 2, z + Math.cos(a) * 0.018); /* 1 mm in front of a notice at the same place */ q.rotation.y = a; q.add(m); still.userData.extra.push(q);
     return R.fixture({ name: 'Evacuation plan', x, y, z, rot, solid: false, pick: [w + 0.04, h + 0.04, 0.04, 0, -0.02, 0.02], tip: (f) => (view && view.f === f ? 'E: put it away' : 'E: look closer'), use: (f) => showPlan(L, dx, dy, f) });
   }
 
