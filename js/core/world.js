@@ -273,7 +273,7 @@
 
   const nearby = (r) => (r.nb = r.nb || P.rooms.filter((q) => q.y < r.y + r.h - 0.5 && q.y + q.h > r.y + 0.8));
   function buildWalls(r, M) {
-    const facade = K.mat(P.town ? SC.shell.wall : '#d8d3c7', { rough: 0.9 }), facade2 = P.town ? facade : K.mat('#b9602b', { rough: 0.85 }), rev = K.mat('#cfccc4', { rough: 0.81 }); Object.assign(rev, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }); // sides of an opening: where a wall lies in the same plane, the wall wins (no flicker)
+    const facade = P.town ? SC.shell.mats().conc : K.mat('#d8d3c7', { rough: 0.9 }), facade2 = P.town ? facade : K.mat('#b9602b', { rough: 0.85 }), rev = K.mat('#cfccc4', { rough: 0.81 }); Object.assign(rev, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }); // sides of an opening: where a wall lies in the same plane, the wall wins (no flicker)
     const reveal = skin(rev, 'paint');
     r.windows = [];
     [['n', r.x0, r.x1, r.z0, -1], ['s', r.x0, r.x1, r.z1, 1], ['w', r.z0, r.z1, r.x0, -1], ['e', r.z0, r.z1, r.x1, 1]].forEach(([side, a, b, at, dir]) => {
@@ -311,7 +311,7 @@
             // split at 3 m so tall rooms do not stretch the pattern
             const parts = r.h > 3.05 && y0 < yb + 3 && y1 > yb + 3 ? [[y0, yb + 3], [yb + 3, y1]] : [[y0, y1]];
             parts.forEach(([p, q]) => M.quad(p >= yb + 3 - 1e-3 && r.kind !== 'stairs' ? skin(K.mat(r.kind === 'gym' ? '#d9d5ca' : '#e6e3db', { rough: 0.85 }), 'paint') : wm, pt(u0, p, inn), pt(u1, p, inn), pt(u1, q, inn), pt(u0, q, inn), N(-dir), [uv(u0, p), uv(u1, p), uv(u1, q), uv(u0, q)]));
-            if (sg.ext) { const e0 = i === 0 && sg.a === a ? 0.3 : 0, e1 = i === us.length - 2 && sg.b === b ? 0.3 : 0, lo = y0 <= yb + 0.01 ? y0 - (r.L === 'F' ? 0.62 : 0.1) : y0, hi = y1 + (y1 > yt - 0.01 ? 0.6 : 0); const wallOut = (p, q, w) => (SC.outMesher).quad(y0 > yb + 2.7 || y1 < yb + 0.96 ? facade2 : facade, pt(p, w, out), pt(q, w, out), pt(q, hi, out), pt(p, hi, out), N(dir));
+            if (sg.ext) { const e0 = i === 0 && sg.a === a ? 0.3 : 0, e1 = i === us.length - 2 && sg.b === b ? 0.3 : 0, lo = y0 <= yb + 0.01 ? y0 - (r.L === 'F' ? 0.62 : 0.1) : y0, hi = y1 + (y1 > yt - 0.01 ? 0.6 : 0); const wallOut = (p, q, w) => (SC.outMesher).quad(y0 > yb + 2.7 || y1 < yb + 0.96 ? facade2 : facade, pt(p, w, out), pt(q, w, out), pt(q, hi, out), pt(p, hi, out), N(dir), [[p / 6, w / 6], [q / 6, w / 6], [q / 6, hi / 6], [p / 6, hi / 6]]);
               // above the fab lab annex the outer wall is also the annex's inner wall: it starts over the ceiling there, otherwise both flicker
               const X = P.byId['G-LABX'], p = u0 - e0, q = u1 + e1, k = X && r.L === 'F' && alongX && lo < 3.3 && Math.abs(out - X.z0) < 0.02 && p < X.x1 && q > X.x0 ? Math.min(q, X.x1 + 0.3) : null; if (k == null) wallOut(p, q, lo); else { wallOut(p, k, 3.3); if (q > k) wallOut(k, q, lo); } }
             if (run && Math.abs(run.y1 - y0) < 1e-4) run.y1 = y1; else { run = { u0, u1, y0, y1 }; runs.push(run); }
@@ -514,7 +514,8 @@
   function outerPanes() {
     const pos = [], nor = [], uv = [], ix = []; P.rooms.forEach((r) => (r.windows || []).forEach((w) => { const s = w.side, d = s === 'n' || s === 'w' ? -1 : 1, al = w.alongX, c = (al ? (w.z0 + w.z1) / 2 : (w.x0 + w.x1) / 2) + d * 0.135, a = al ? w.x0 : w.z0, b = al ? w.x1 : w.z1, n = Math.max(1, Math.round((b - a) / 1.45));
       for (let i = 0; i < n; i++) { const u0 = a + (b - a) * i / n, u1 = a + (b - a) * (i + 1) / n, o = pos.length / 3, p = (u, y) => pos.push(al ? u : c, y, al ? c : u); p(u0, w.y0); p(u1, w.y0); p(u1, w.y1); p(u0, w.y1); for (let k = 0; k < 4; k++) nor.push(al ? 0 : d, 0, al ? d : 0); uv.push(0, 0, 1, 0, 1, 1, 0, 1); const flip = al ? d > 0 : d < 0; outer.list.push({ room: r, u: (u0 + u1) / 2, y: (w.y0 + w.y1) / 2, c, al, at: ix.length }); ix.push(...(flip ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2])); } }));
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); { const pn = []; for (let i = 0; i < uv.length; i += 8) for (let k = 0; k < 4; k++) pn.push((i / 8) * 2 + (uv[i + k * 2] > 0.5 ? 0.9999 : 0.0001), uv[i + k * 2 + 1] > 0.5 ? 0.9999 : 0.0001); g.setAttribute('pane', new THREE.Float32BufferAttribute(pn, 2)); }
+    if (P.town) { outer.mesh = new THREE.Mesh(g, SC.shell.glass()); OUT.group.add(outer.mesh); return; }
     outer.mesh = new THREE.Mesh(g, K.mat('#ffffff', { rough: 0.25, map: T('outpane', 128, 128, (q, W, H) => { const l = q.createLinearGradient(0, 0, W, H); l.addColorStop(0, '#5d6f7c'); l.addColorStop(0.5, '#3f4d58'); l.addColorStop(1, '#4d5d69'); q.fillStyle = l; q.fillRect(0, 0, W, H); q.strokeStyle = '#2d2a28'; q.lineWidth = 9; q.strokeRect(0, 0, W, H); }) })); OUT.group.add(outer.mesh);
   }
 
