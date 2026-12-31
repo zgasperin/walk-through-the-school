@@ -506,7 +506,7 @@
       subtract([r.x0 - 0.31, r.z0 - 0.31, r.x1 + 0.31, r.z1 + 0.31], above).forEach(([a, b, c, d]) => { M.quad(roof, [a, top + 0.4, b], [c, top + 0.4, b], [c, top + 0.4, d], [a, top + 0.4, d], [0, 1, 0], [[a, b], [c, b], [c, d], [a, d]]); SC.solid(a, top + 0.15, b, c, top + 0.4, d, { walk: true }); });
     });
     if (P.town) outerPanes();
-    const shell = M.build(); shell.name = 'facade'; OUT.group.add(shell);
+    const shell = M.build(); shell.name = 'facade'; shell.traverse((m) => { m.userData.noCull = true; }); /* a few big flat parts: always drawn */ OUT.group.add(shell);
   }
   /* Seen from outside every window is a dark, closed pane in the plane of the facade, so the rooms behind need not be drawn. It faces outwards only: from
      the room one looks through. One quad per field between two bars; js/mod/glass.js takes it away when the glass breaks (r.openWin: now one can look in). */

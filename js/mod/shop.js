@@ -1,10 +1,10 @@
-/* The shop in the bar across the street from the main entrance (room G-BAR, `away`: not on the floor plan, but in the list of the map). It stands in the low
-   part of the real building there; what the real bar looks like inside is not known, so the room is plain. Self-service: take something from the shelf, it is
+/* The shop in the bar across the street from the main entrance (room G-BAR, `away`: not on the floor plan, but in the list of the map). It stands behind the
+   glass front of the real bar (pictures from the owner, 31 Dec 2026; the building is drawn by js/mod/around.js); what it looks like inside is not known, so the room is plain. Self-service: take something from the shelf, it is
    paid from the purse (js/mod/inventory.js). All goods are invented, no real brands. Energy drink: faster for a while. Mint gum, 20 pieces in a tin, and
    snacks: health (js/mod/fight.js). SC.shop: GOODS, boost. */
 (function () {
   const SC = window.SC, P = SC.plan, K = SC.K, PI = Math.PI, pl = SC.player; if (!P.town) return;
-  const Y = 0.47, X0 = -71.4, X1 = -56.55, Z0 = 47, Z1 = 55.6, HI = 2.8, DX = -56.2, DZ = 51.3, DW = 1.1, INK = '#1c1e22';
+  const Y = 0.47, X0 = -72.1, X1 = -64.9, Z0 = 56.95, Z1 = 69.1, HI = 2.8, DX = -64.6, DZ = 58.1, G0 = DZ + 0.75, G1 = 69, DW = 1.1, INK = '#1c1e22';
   const mat = (c, r) => K.mat(c, { rough: r == null ? 0.6 : r }), GOODS = {
     shop_energy: { name: 'Energy drink', price: 2, size: [0.066, 0.168, 0.066], left: 1, verb: 'drink', sound: 'gulp', fast: 25, say: 'Whoosh! You run faster for a while.' },
     shop_gum: { name: 'Mint gum', price: 3, size: [0.08, 0.025, 0.08], left: 20, verb: 'chew a piece', sound: 'plastic', heal: 15, say: 'Minty! Your health goes up.' },
@@ -37,28 +37,33 @@
   SC.on('before', () => {
     P.room('G-BAR', 'Bar and shop', X0, Z0, X1, Z1, { custom: true, noFloor: true, away: true, kind: 'bar', h: HI, y: Y, floor: 'tile', lamps: [2, 1] });
     cut = P.door('G-BAR', DX, DZ, 'z', DW, 'glass', { label: 'Bar', into: -1 }); cut.y0 = Y; cut.y1 = Y + 2.1;
+    P.byId['G-BAR'].windows = [{ x0: -64.8, x1: -64.67, z0: G0, z1: G1 + 0.2, y0: Y + 0.08, y1: Y + 2.68, alongX: false, side: 'e' }]; // the glass front, dark from outside like all windows
   });
-  if (SC.town) SC.town.doorway = (x0, z0, x1, z1, L) => { if (Math.abs(x0 - x1) > 0.6 || Math.abs((x0 + x1) / 2 + 56.15) > 0.6 || Math.min(z0, z1) > DZ - DW || Math.max(z0, z1) < DZ + DW) return null; const s = Math.sign(z1 - z0), a = (DZ - s * DW / 2 - z0) * s, b = (DZ + s * DW / 2 - z0) * s; return [a / Math.abs(z1 - z0) * L, b / Math.abs(z1 - z0) * L, Y + 2.1]; };
+  if (SC.town) SC.town.doorway = (x0, z0, x1, z1, L) => { if (Math.abs(x0 - x1) > 0.6 || Math.abs((x0 + x1) / 2 - DX) > 0.6 || Math.min(z0, z1) > DZ - DW || Math.max(z0, z1) < DZ + DW) return null; const s = Math.sign(z1 - z0), a = (DZ - s * DW / 2 - z0) * s, b = (DZ + s * DW / 2 - z0) * s; return [a / Math.abs(z1 - z0) * L, b / Math.abs(z1 - z0) * L, Y + 2.1]; };
   SC.fill('G-BAR', (R, r) => {
     const M = new SC.Mesher(), wall = mat('#e4e1da', 0.9), low = mat('#8a8f94', 0.7), fm = SC.floorMat('tile'), fs = SC.floorScale('tile'), T = Y + HI, q = (m, a, b, c, d, n, uv) => M.quad(m, a, b, c, d, n, uv);
     q(fm, [X0, Y, Z0], [X1, Y, Z0], [X1, Y, Z1], [X0, Y, Z1], [0, 1, 0], [[X0 / fs, Z0 / fs], [X1 / fs, Z0 / fs], [X1 / fs, Z1 / fs], [X0 / fs, Z1 / fs]]); q(wall, [X0, T, Z0], [X1, T, Z0], [X1, T, Z1], [X0, T, Z1], [0, -1, 0]);
-    const side = (m, y0, y1) => { q(m, [X0, y0, Z0], [X1, y0, Z0], [X1, y1, Z0], [X0, y1, Z0], [0, 0, 1]); q(m, [X0, y0, Z1], [X1, y0, Z1], [X1, y1, Z1], [X0, y1, Z1], [0, 0, -1]); q(m, [X0, y0, Z0], [X0, y0, Z1], [X0, y1, Z1], [X0, y1, Z0], [1, 0, 0]); [[Z0, DZ - DW / 2], [DZ + DW / 2, Z1]].forEach(([a, b]) => q(m, [X1, y0, a], [X1, y0, b], [X1, y1, b], [X1, y1, a], [-1, 0, 0])); }; side(low, Y, Y + 1); side(wall, Y + 1, T); q(wall, [X1, Y + 2.1, DZ - DW / 2], [X1, Y + 2.1, DZ + DW / 2], [X1, T, DZ + DW / 2], [X1, T, DZ - DW / 2], [-1, 0, 0]);
-    [[DZ - DW / 2, 1], [DZ + DW / 2, -1]].forEach(([z, n]) => q(wall, [X1, Y, z], [DX + 0.12, Y, z], [DX + 0.12, Y + 2.1, z], [X1, Y + 2.1, z], [0, 0, n])); q(wall, [X1, Y + 2.1, DZ - DW / 2], [DX + 0.12, Y + 2.1, DZ - DW / 2], [DX + 0.12, Y + 2.1, DZ + DW / 2], [X1, Y + 2.1, DZ + DW / 2], [0, -1, 0]); q(fm, [X1, Y - 0.002, DZ - DW / 2], [DX + 0.4, Y - 0.002, DZ - DW / 2], [DX + 0.4, Y - 0.002, DZ + DW / 2], [X1, Y - 0.002, DZ + DW / 2], [0, 1, 0]); r.arch.add(M.build());
+    const side = (m, y0, y1) => { q(m, [X0, y0, Z0], [X1, y0, Z0], [X1, y1, Z0], [X0, y1, Z0], [0, 0, 1]); q(m, [X0, y0, Z1], [X1, y0, Z1], [X1, y1, Z1], [X0, y1, Z1], [0, 0, -1]); q(m, [X0, y0, Z0], [X0, y0, Z1], [X0, y1, Z1], [X0, y1, Z0], [1, 0, 0]); [[Z0, DZ - DW / 2], [DZ + DW / 2, G0], [G1, Z1]].forEach(([a, b]) => q(m, [X1, y0, a], [X1, y0, b], [X1, y1, b], [X1, y1, a], [-1, 0, 0])); }; side(low, Y, Y + 1); side(wall, Y + 1, T); q(wall, [X1, Y + 2.1, DZ - DW / 2], [X1, Y + 2.1, DZ + DW / 2], [X1, T, DZ + DW / 2], [X1, T, DZ - DW / 2], [-1, 0, 0]);
+    [[DZ - DW / 2, 1], [DZ + DW / 2, -1]].forEach(([z, n]) => q(wall, [X1, Y, z], [DX + 0.12, Y, z], [DX + 0.12, Y + 2.1, z], [X1, Y + 2.1, z], [0, 0, n])); q(wall, [X1, Y + 2.1, DZ - DW / 2], [DX + 0.12, Y + 2.1, DZ - DW / 2], [DX + 0.12, Y + 2.1, DZ + DW / 2], [X1, Y + 2.1, DZ + DW / 2], [0, -1, 0]); q(fm, [X1, Y - 0.002, DZ - DW / 2], [DX + 0.4, Y - 0.002, DZ - DW / 2], [DX + 0.4, Y - 0.002, DZ + DW / 2], [X1, Y - 0.002, DZ + DW / 2], [0, 1, 0]); q(wall, [X1, Y + 2.68, G0], [X1, Y + 2.68, G1], [X1, T, G1], [X1, T, G0], [-1, 0, 0]); r.arch.add(M.build());
+    { const g = new THREE.Group(), fr = mat('#dfe1df', 0.45), n = 7, x = X1 + 0.1; K.box(g, 0.16, 0.1, G1 - G0, x, Y, (G0 + G1) / 2, fr); K.box(g, 0.16, 0.08, G1 - G0, x, Y + 2.62, (G0 + G1) / 2, fr); for (let i = 0; i <= n; i++) K.box(g, 0.12, 2.6, 0.07, x, Y + 0.05, G0 + (G1 - G0) * i / n, fr); K.box(g, 0.012, 2.54, G1 - G0, x, Y + 0.09, (G0 + G1) / 2, K.mat('#cfe3ea', { rough: 0.05, opacity: 0.1 })); r.arch.add(K.bake(g)); } // glass front
     SC.addFloor(X0, Z0, X1, Z1, Y); SC.addFloor(X1 - 0.1, DZ - DW / 2, DX + 0.4, DZ + DW / 2, Y); SC.solid(X0, Y - 0.3, Z0, X1 + 0.75, Y, Z1, { walk: true }); SC.solid(X0, T, Z0, X1, T + 0.1, Z1, { walk: true });
     [[X0 - 0.2, Z0 - 0.2, X1 + 0.2, Z0], [X0 - 0.2, Z1, X1 + 0.2, Z1 + 0.2], [X0 - 0.2, Z0, X0, Z1], [X1, Z0, X1 + 0.2, DZ - DW / 2], [X1, DZ + DW / 2, X1 + 0.2, Z1]].forEach(([a, b, c, d]) => SC.solid(a, Y - 0.3, b, c, T, d));
     const lamp = K.mat('#f4f8ff', { emissive: '#f4f8ff', glow: 0.95 });
-    R.scene((g) => {
-      [3.5, 7.4, 11.3].forEach((x) => K.box(g, 1.2, 0.05, 0.3, x, HI - 0.05, 4.3, lamp)); K.box(g, 6.4, 1.05, 0.6, 5, 0, 7.4, mat('#b9b4aa')); K.box(g, 6.5, 0.04, 0.7, 5, 1.05, 7.4, mat(INK, 0.4)); // counter
+    const Q = 11.9; // the shelf stands along the west wall: u runs from south to north, z = Q - u
+    R.scene((g0) => {
+      [2, 6, 10].forEach((z) => K.box(g0, 0.3, 0.05, 1.2, 3.6, HI - 0.05, z, lamp)); K.box(g0, 3.4, 1.05, 0.6, 4.6, 0, 10.7, mat('#b9b4aa')); K.box(g0, 3.5, 0.04, 0.7, 4.6, 1.05, 10.7, mat(INK, 0.4)); // counter
+      const g = new THREE.Group(); g.position.set(0, 0, Q); g.rotation.y = PI / 2; g0.add(g);
       K.box(g, 9.6, 2, 0.04, 6.2, 0, 0.03, mat('#cfcbc2')); [0.45, 0.95, 1.45].forEach((y) => K.box(g, 9.6, 0.04, 0.4, 6.2, y - 0.04, 0.24, mat('#f2efe8'))); [1.42, 6.2, 10.98].forEach((x) => K.box(g, 0.05, 2, 0.42, x, 0, 0.23, mat('#cfcbc2')));
       K.decal(g, 3.2, 0.42, 6.2, 2.32, 0.06, 'shop:sign', word('s', INK, '#fff', [['DRINKS AND SNACKS', 0.54, 0.52]]), { px: 1024 });
-    }, [[1.8, 0, 7.08, 8.25, 1.09, 7.75], [1.4, 0, 0, 11, 2, 0.45]]);
+      [[5.2, 3], [5.2, 6.4]].forEach(([x, z]) => { K.cyl(g0, 0.34, 0.04, x, 0.74, z, mat('#8a6a48')); K.cyl(g0, 0.035, 0.72, x, 0.37, z, mat(INK, 0.4), { seg: 8 }); K.cyl(g0, 0.22, 0.03, x, 0.015, z, mat(INK, 0.4)); });
+    }, [[2.85, 0, 10.38, 6.35, 1.09, 11.05], [0, 0, 0.9, 0.45, 2, 10.5], [4.9, 0, 2.7, 5.5, 0.76, 3.3], [4.9, 0, 6.1, 5.5, 0.76, 6.7]]);
     [['shop_energy', 2.9], ['shop_water', 4.5], ['shop_gum', 6.1], ['shop_choc', 7.3], ['shop_crisps', 8.6], ['shop_roll', 10]].forEach(([t, x]) => {
       const G = GOODS[t], g = new THREE.Group(), s = G.size, n = Math.min(5, Math.floor(1 / (s[0] + 0.04))), it = () => window.RE.buildItem({ type: t, name: t, size: { w: s[0], h: s[1], d: s[2] }, colors: { main: '#ffffff' }, props: {} });
       for (let i = 0; i < n; i++) for (let k = 0; k < (s[2] < 0.1 ? 2 : 1); k++) { const o = it(); o.position.set((i - (n - 1) / 2) * (s[0] + 0.035), 0, 0.09 - k * (s[2] + 0.02)); if (t === 'shop_choc') o.rotation.x = 0; g.add(o); }
       K.decal(g, 0.46, 0.1, 0, -0.095, 0.215, 'shop:p' + t, word('p', '#ffd02e', INK, [[G.name + '  ' + G.price + ' €', 0.54, 0.52]]), { px: 256 });
-      const b = K.bake(g); R.fixture({ name: G.name, x, y: 0.95, z: 0.24, rot: 0, obj: b, solid: false, pick: [1, 0.44, 0.36, 0, -0.06, 0.03], tip: 'E: buy for ' + G.price + (G.price > 1 ? ' euros' : ' euro'), use(f) {
+      const b = K.bake(g); R.fixture({ name: G.name, x: 0.24, y: 0.95, z: Q - x, rot: 90, obj: b, solid: false, pick: [1, 0.44, 0.36, 0, -0.06, 0.03], tip: 'E: buy for ' + G.price + (G.price > 1 ? ' euros' : ' euro'), use(f) {
         if (SC.remoteUse) return; if (SC.held) { SC.say('Your hands are full. Put it into a pocket (1, 2, 3) or down (Q).'); return; } if (!SC.inv.pay(G.price)) { SC.say('You have only ' + SC.inv.money + ' euros. Coins lie around in the school: try the coin return of the drinks machine.', 4); return; }
-        const v = SC.spawn(t, f.x, f.y + 0.05, f.z + 0.35, { rot: 0 }); SC.sound('coin', { vol: 0.7 }); if (v) { tag(v); SC.grab(v); SC.say('Thank you! E: ' + G.verb + '.'); } } });
+        const v = SC.spawn(t, f.x + 0.35, f.y + 0.05, f.z, { rot: 90 }); SC.sound('coin', { vol: 0.7 }); if (v) { tag(v); SC.grab(v); SC.say('Thank you! E: ' + G.verb + '.'); } } });
     });
   });
   SC.shop = { GOODS, use, get fast() { return fast; } };

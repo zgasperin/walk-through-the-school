@@ -65,7 +65,7 @@
 
     const groups = new Map(); o.walls.forEach((w) => { (groups.get(w[7]) || groups.set(w[7], []).get(w[7])).push(w); });
     groups.forEach((walls, b) => {
-      const r = SC.rng(1000 + Math.round(Math.abs(b.p[0] * 13 + b.p[1] * 7))), pick = (l) => l[Math.floor(r() * l.length)], k = b.k, long = walls.reduce((q, w) => Math.max(q, w[5]), 0), frame = srgb(pick(FRAME)), used = [];
+      const r = SC.rng(1000 + Math.round(Math.abs(b.p[0] * 13 + b.p[1] * 7))), pick = (l) => l[Math.floor(r() * l.length)], k = b.k, long = walls.reduce((q, w) => Math.max(q, w[5]), 0), f0 = pick(FRAME), frame = srgb(b.fr || f0), used = [];
       const clash = (w, a, W) => used.some(([v, c, d]) => v === w && Math.abs(a - c) < (W + d) / 2 + 0.3);
       // --- doors first
       const door = (w, a, W, H, kind, tint) => { const [lo, hi] = ground(w, a, W); const y = Math.max(hi + 0.02, Math.min(b.y + 0.15, lo + 0.5)); if (hi - lo > 0.6 || !free(w, a, W, y, H, 2.2) || clash(w, a, W)) return false; put(w, a, y, W, H, kind, r() * 97, kind === GARAGE ? 0.08 : 0.1, srgb(tint), y - lo + 0.15); used.push([w, a, W]); return true; };
