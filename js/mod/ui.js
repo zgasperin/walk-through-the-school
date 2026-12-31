@@ -119,6 +119,11 @@
 /* panels */
 #ui .veil{position:absolute;inset:0;pointer-events:auto;background:rgb(10 11 13/.45);display:grid;place-items:center;padding:calc(12px + var(--st)) calc(12px + var(--sr)) calc(12px + var(--sb)) calc(12px + var(--sl));overflow:auto}
 #ui .box{width:min(480px,100%);max-height:100%;overflow:auto;padding:24px;border-radius:20px;background:var(--p);border:1px solid var(--l);display:flex;flex-direction:column;gap:12px;overscroll-behavior:contain}
+#ui .box.ask{width:min(620px,100%)}
+#ui .ask .list{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+#ui .ask .list .b{display:flex;align-items:center;gap:12px}
+#ui .ask .list span{flex:1}
+#ui .ask .list small{display:block;font-size:14px;font-weight:450;opacity:.78}
 #ui .box h2{font-size:26px;line-height:1.2;font-weight:700}
 #ui .top{display:flex;align-items:center;gap:12px}
 #ui .top h2{flex:1}
@@ -351,6 +356,12 @@
 
   /* ---------- menu ---------- */
   let view = 'main', box = null;
+  // a question with a list of answers (the barkeeper): {title, text, items: [{name, note, right, off, on}]}; keys 1 to 9 choose
+  function ask(o) {
+    const pickOne = (i) => { const q = o.items[i]; if (!q || q.off || open !== 'ask') return; resume(); q.on(); }, list = o.items.map((q, i) => btn(q.name, () => pickOne(i), { cls: 'b', disabled: !!q.off })); list.forEach((b, i) => { const q = o.items[i]; b.textContent = ''; b.append(el('kbd', {}, String(i + 1)), el('span', {}, q.name, q.note ? el('small', {}, q.note) : ''), el('b', {}, q.right || '')); });
+    const b = el('div', { cls: 'box ask', role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title }, el('div', { cls: 'top' }, el('h2', {}, o.title), btn('Close', resume, { cls: 'b back', 'data-first': '1' })), el('p', {}, o.text), el('div', { cls: 'list' }, list)); setOpen('ask', el('div', { cls: 'veil' }, b)); askPick = pickOne;
+  }
+  let askPick = null; addEventListener('keydown', (e) => { if (open !== 'ask' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (m) { e.preventDefault(); e.stopImmediatePropagation(); askPick(+m[1] - 1); } }, true);
   function openMenu(v) { box = el('div', { cls: 'box', role: 'dialog', 'aria-modal': 'true' }); setOpen('menu', el('div', { cls: 'veil' }, box)); menuView(v || 'main'); }
   function menuView(v) {
     view = v; box.textContent = ''; box.scrollTop = 0; const add = (...k) => box.append(...k);
@@ -360,7 +371,7 @@
     } else if (v === 'help') {
       head('Help'); add(keyList(true));
       if (!touch) add(el('p', { cls: 'mut' }, refused || !lockSeen ? 'If the mouse is not caught by the page, hold the mouse button and drag to look around. A short click still picks things up.' : 'Esc lets the mouse go. Click the picture to catch it again.'));
-      add(el('p', { cls: 'mut' }, 'The ring in the middle shows what you can touch: a broken ring means pick up, a full ring means use.'), el('p', { cls: 'mut' }, 'Keys 1, 2 and 3 are your pockets: they put away what you hold or take it out again. Hold a backpack or a school bag and press 0 to wear it, then you have nine places. The shop is in the building across the street from the main entrance.'), el('p', { cls: 'mut' }, 'Surroundings: map data © OpenStreetMap contributors (ODbL), heights from the LiDAR scan of the Slovenian Environment Agency.'));
+      add(el('p', { cls: 'mut' }, 'The ring in the middle shows what you can touch: a broken ring means pick up, a full ring means use.'), el('p', { cls: 'mut' }, 'Keys 1, 2 and 3 are your pockets: they put away what you hold or take it out again. Hold a backpack or a school bag and press 0 to wear it, then you have nine places. The cafe across the street from the main entrance sells drinks and snacks: press E at the counter.'), el('p', { cls: 'mut' }, 'Surroundings: map data © OpenStreetMap contributors (ODbL), heights from the LiDAR scan of the Slovenian Environment Agency.'));
     } else if (v === 'found') {
       head('Things you have tried'); if (!found.size) add(el('p', { cls: 'mut' }, 'Nothing yet. Point at something and ' + (touch ? 'press Use.' : 'press E.')));
       else add(el('p', { cls: 'mut' }, found.size === 1 ? '1 kind of thing so far.' : found.size + ' different kinds of things so far.'), el('ul', { cls: 'chips' }, [...found].sort((a, b) => a.localeCompare(b)).map((n) => el('li', {}, n))));
@@ -571,5 +582,5 @@
   }
 
   showLine();
-  SC.ui = { say, openMap, openMenu, close: resume, go, spot, touch: setTouch, start: openStart, showRooms: false, get open() { return open; } };
+  SC.ui = { say, ask, openMap, openMenu, close: resume, go, spot, touch: setTouch, start: openStart, showRooms: false, get open() { return open; } };
 })();

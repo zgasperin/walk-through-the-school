@@ -61,24 +61,27 @@
     }
     function cone(bone, c, a, b, r, flat, seg) { const A = V(...a), D = V(...b).sub(A), L = D.length(), g = new THREE.ConeGeometry(r, L, seg || 10, 1, false); const q = new THREE.Quaternion().setFromUnitVectors(UP, D.clone().normalize()); add(bone, g, c, A.addScaledVector(D, 0.5), V(1, 1, flat || 1), q); g.dispose(); }
 
-    const hood = COLOURS[int(look.colour, 8)][1], dark = shade(hood, 0.72), skin = skinOf(look), jeans = '#2b3040', shoe = '#d9d7d2', sole = '#55585e';
+    const man = !!look.man, hood = man ? '#e8e5dc' : COLOURS[int(look.colour, 8)][1], dark = shade(hood, 0.72), skin = man ? '#dfa684' : skinOf(look), jeans = man ? '#2a2c33' : '#2b3040', shoe = man ? '#2a2624' : '#d9d7d2', sole = '#55585e', low = man ? skin : hood; // man: the barkeeper (cafe.js), short sleeves, no hood
     // chest and hoodie
     limb(1, hood, [0, 0.9, 0], [0, 1.27, 0], 0.168, 0.2, 16, 0.66);
     oval(1, hood, 0, 1.262, 0, 0.245, 0.092, 0.132, 14);
     limb(1, dark, [0, 0.875, 0], [0, 0.925, 0], 0.176, 0.174, 16, 0.68);
+    if (man) { // belly, apron over it, bow at the back
+      const ap = '#2f5a46', tie = '#234536'; oval(1, hood, 0, 1.01, -0.09, 0.24, 0.2, 0.225, 28); oval(1, ap, 0, 1.02, -0.125, 0.2, 0.195, 0.212, 32); limb(1, ap, [0, 1.1, -0.17], [0, 1.24, -0.13], 0.11, 0.085, 14, 0.4); limb(1, tie, [0, 0.955, 0], [0, 0.99, 0], 0.222, 0.224, 20, 0.86); [-1, 1].forEach((s) => { limb(1, tie, [s * 0.075, 1.2, -0.175], [s * 0.075, 1.33, -0.075], 0.012, 0.012, 6); oval(1, tie, s * 0.045, 0.97, 0.15, 0.045, 0.024, 0.014, 8); }); oval(0, ap, 0, 0.74, -0.095, 0.16, 0.2, 0.045, 16); oval(0, tie, 0, 0.76, -0.138, 0.07, 0.05, 0.012, 10);
+    } else {
     oval(1, shade(hood, 0.86), 0, 1.02, -0.1, 0.12, 0.055, 0.022, 12); // front pocket
-    oval(1, dark, 0, 1.235, 0.11, 0.12, 0.092, 0.038, 14); // the hood hanging at the back
+    oval(1, dark, 0, 1.235, 0.11, 0.12, 0.092, 0.038, 14); } // the hood hanging at the back
     oval(1, dark, 0, 1.34, 0, 0.125, 0.04, 0.115, 14); // collar
-    [-1, 1].forEach((s) => limb(1, '#f2efe8', [s * 0.035, 1.3, -0.128], [s * 0.048, 1.17, -0.134], 0.007, 0.007, 5));
+    if (!man) [-1, 1].forEach((s) => limb(1, '#f2efe8', [s * 0.035, 1.3, -0.128], [s * 0.048, 1.17, -0.134], 0.007, 0.007, 5));
     oval(0, jeans, 0, 0.885, 0, 0.165, 0.08, 0.108, 12);
     // arms and legs
     [-1, 1].forEach((s) => {
       const a = s < 0 ? 3 : 5, l = s < 0 ? 7 : 10, x = s * 0.235, ex = s * 0.25, wx = s * 0.256, lx = s * 0.095;
       oval(a, hood, x, 1.265, 0, 0.076, 0.076, 0.076);
       limb(a, hood, [x, 1.265, 0], [ex, 1.01, 0], 0.074, 0.057);
-      oval(a + 1, hood, ex, 1.01, 0, 0.057, 0.057, 0.057);
-      limb(a + 1, hood, [ex, 1.01, 0], [wx, 0.8, 0], 0.056, 0.049);
-      limb(a + 1, dark, [wx, 0.815, 0], [wx, 0.77, 0], 0.052, 0.05);
+      oval(a + 1, low, ex, 1.01, 0, man ? 0.05 : 0.057, 0.057, man ? 0.05 : 0.057);
+      limb(a + 1, low, [ex, 1.01, 0], [wx, 0.8, 0], man ? 0.049 : 0.056, man ? 0.038 : 0.049);
+      if (man) limb(a, dark, [ex - s * 0.002, 1.055, 0], [ex, 1.03, 0], 0.063, 0.063); else limb(a + 1, dark, [wx, 0.815, 0], [wx, 0.77, 0], 0.052, 0.05);
       oval(a + 1, skin, wx, 0.727, -0.004, 0.034, 0.058, 0.043);
       oval(a + 1, skin, wx - s * 0.008, 0.742, -0.043, 0.016, 0.033, 0.017, 8);
       oval(l, jeans, lx, 0.885, 0, 0.083, 0.083, 0.083);
@@ -92,6 +95,10 @@
     // the animal helmet
     const kind = int(look.animal, 8), R = kind === 5 ? [0.218, 0.168, 0.19] : [0.198, 0.188, 0.188];
     const main = ['#e2701d', '#855433', '#8d939c', '#e4ded4', '#9a6a3c', '#62b23c', '#f0eee8', '#f6cc2e'][kind], black = '#1c1a1c', white = '#f7f4ec', pink = '#e89aa0';
+    if (man) { // bald, round cheeks, grey moustache, friendly face
+      const hair = '#6d665e', lip = '#b8694f', H = HY - 0.01; limb(2, skin, [0, 1.3, 0], [0, 1.42, 0], 0.075, 0.08, 14); oval(2, skin, 0, H, 0, 0.142, 0.168, 0.155, 24); oval(2, skin, 0, H - 0.085, -0.03, 0.12, 0.085, 0.115, 18); oval(2, '#eebb9b', 0, H + 0.1, -0.045, 0.085, 0.045, 0.08, 14);
+      [-1, 1].forEach((s) => { oval(2, skin, s * 0.144, H - 0.01, 0.005, 0.02, 0.042, 0.03, 10); oval(2, '#ffffff', s * 0.05, H + 0.022, -0.137, 0.026, 0.021, 0.014, 12); oval(2, '#3b2a1e', s * 0.049, H + 0.021, -0.149, 0.012, 0.013, 0.006, 10); limb(2, hair, [s * 0.026, H + 0.07, -0.146], [s * 0.056, H + 0.078, -0.138], 0.008, 0.009, 6); limb(2, hair, [s * 0.056, H + 0.078, -0.138], [s * 0.088, H + 0.06, -0.122], 0.009, 0.005, 6); oval(2, '#e2947a', s * 0.078, H - 0.04, -0.118, 0.03, 0.024, 0.018, 10); limb(2, hair, [s * 0.006, H - 0.056, -0.16], [s * 0.05, H - 0.066, -0.146], 0.015, 0.011, 8); limb(2, hair, [s * 0.05, H - 0.066, -0.146], [s * 0.078, H - 0.052, -0.13], 0.011, 0.004, 7); }); oval(2, '#d99477', 0, H - 0.018, -0.165, 0.025, 0.026, 0.026, 12); [-3, -2, -1, 1, 2, 3].forEach((i) => limb(2, lip, [i * 0.015, H - 0.106 + i * i * 0.0028, -0.149 + i * i * 0.0012], [(i - Math.sign(i)) * 0.015, H - 0.106 + (Math.abs(i) - 1) ** 2 * 0.0028, -0.149 + (Math.abs(i) - 1) ** 2 * 0.0012], 0.0075, 0.0075, 6)); // a smile
+      return done(); }
     oval(2, main, 0, HY, 0, R[0], R[1], R[2], 20);
     // point on the face: a to the side, e up (radians), lift outwards
     const on = (a, e, lift) => { const d = V(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); return { p: V(d.x * (R[0] + lift), HY + d.y * (R[1] + lift), d.z * (R[2] + lift)), n: V(d.x / R[0], d.y / R[1], d.z / R[2]).normalize() }; };
@@ -137,12 +144,13 @@
       [[-0.028, 0.5], [0, 0], [0.03, -0.55]].forEach(([x, t]) => oval(2, main, x, HY + 0.2, 0.01, 0.016, 0.05, 0.016, 8, t)); eyes(0.4, 0.17, 0.028);
     }
 
-    const g = new THREE.BufferGeometry(), n = B.length, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    return done();
+    function done() { const g = new THREE.BufferGeometry(), n = B.length, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
     B.forEach((b, i) => { si[i * 4] = b; sw[i * 4] = 1; });
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); g.setIndex(I);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.3);
-    return g;
+    return g; }
   }
   const geos = new Map();
   const geoOf = (look) => { const k = [int(look.animal, 8), int(look.colour, 8), skinOf(look)].join(); let g = geos.get(k); if (!g) { if (geos.size > 60) { geos.forEach((q) => q.dispose()); geos.clear(); avs.forEach((a) => { a.mesh.geometry = null; a.key = ''; }); } geos.set(k, (g = figure(look))); } return g; };
@@ -153,6 +161,8 @@
     mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones)); mesh.castShadow = mesh.receiveShadow = false;
     return { mesh, bones };
   }
+  // somebody who belongs to the house (cafe.js): the owner moves the bones himself
+  function person(look) { const root = new THREE.Group(), s = skinned(figure(look), material()); root.add(s.mesh); return { root, mesh: s.mesh, bones: s.bones }; }
   let mat = null;
   const whole = (m) => { m.userData.whole = true; return m; }; // no holes in people (core/world.js, ruin)
   const material = () => mat || (mat = SC.patch(whole(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }))));
@@ -404,5 +414,5 @@
     return url;
   }
 
-  SC.friends = { animals: ANIMALS, colours: COLOURS, name, picture, update, figure, list: avs, sync, mayUse, isRider, poses, before, gone };
+  SC.friends = { animals: ANIMALS, colours: COLOURS, name, picture, update, figure, person, list: avs, sync, mayUse, isRider, poses, before, gone };
 })();
