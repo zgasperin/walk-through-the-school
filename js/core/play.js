@@ -94,11 +94,14 @@
     P.cuts.forEach((c) => {
       if (!c.door) return;
       const al = c.run === 'x', T = c.T != null ? c.T : c.wall ? 0.05 : 0.11, frame = new THREE.Group(), tx = (n, fn) => (SC.tx ? RE.tx(n, fn) : fn()), dark = tx(c.lab ? 'door:frame-lab' : 'door:frame', () => K.mat(/white|wc|wood/.test(c.look) ? '#1f1c1a' : c.look === 'barn' ? '#8a5a2c' : '#1d1a19', { rough: 0.5 })), y0 = c.y0, H = c.y1 - c.y0, a = (al ? c.x : c.z) - c.w / 2, b = a + c.w, F = (u0, u1, y, h) => (al ? K.box(frame, u1 - u0, h, T * 2 + 0.03, (u0 + u1) / 2, y0 + y, c.z, dark) : K.box(frame, T * 2 + 0.03, h, u1 - u0, c.x, y0 + y, (u0 + u1) / 2, dark));
-      F(a, a + 0.045, 0, H); F(b - 0.045, b, 0, H); F(a + 0.045, b - 0.045, H - 0.045, 0.045); const fb = K.bake(frame); c.group.add(fb);
+      F(a, a + 0.045, 0, H); F(b - 0.045, b, 0, H); F(a + 0.045, b - 0.045, H - 0.045, 0.045);
+      // the stop the closed leaf rests against, on the side it does not open to: without it one looks through the slit around the leaf
+      if (c.look !== 'blast') { const s0 = 0.027, s1 = Math.min(0.045, T + 0.012), sm = -c.into * (s0 + s1) / 2, S = (u0, u1, y, h) => (al ? K.box(frame, u1 - u0, h, s1 - s0, (u0 + u1) / 2, y0 + y, c.z + sm, dark) : K.box(frame, s1 - s0, h, u1 - u0, c.x + sm, y0 + y, (u0 + u1) / 2, dark)); S(a + 0.044, a + 0.057, 0, H - 0.046); S(b - 0.057, b - 0.044, 0, H - 0.046); S(a + 0.057, b - 0.057, H - 0.059, 0.013); }
+      const fb = K.bake(frame); c.group.add(fb);
       if (al) { SC.solid(a, y0, c.z - T, a + 0.045, y0 + H, c.z + T); SC.solid(b - 0.045, y0, c.z - T, b, y0 + H, c.z + T); } else { SC.solid(c.x - T, y0, a, c.x + T, y0 + H, a + 0.045); SC.solid(c.x - T, y0, b - 0.045, c.x + T, y0 + H, b); }
       const n = c.double ? 2 : 1, lw = (c.w - 0.09) / n - 0.004, lh = H - 0.055, look = SC.doorLooks[c.look] || LOOK0[c.look] || LOOK0.wood, off = 0; c.leaves = [];
       for (let i = 0; i < n; i++) {
-        const h = n === 2 ? (i ? -1 : 1) : c.hinge, g = new THREE.Group(); tx('door:' + c.look, () => look(g, lw, lh, c, i)); const leaf = new THREE.Group(); const bk = K.bake(g); bk.traverse((m) => { if (m.isMesh) SC.patch(m.material); }); leaf.add(bk);
+        const h = n === 2 ? (i ? -1 : 1) : c.hinge, g = new THREE.Group(); tx('door:' + c.look, () => look(g, lw, lh, c, i)); if (n === 2 && i === 1 && !/wood|blast/.test(c.look)) K.box(g, 0.03, lh - 0.01, 0.008, lw + 0.002, 0, c.into * (al ? 1 : -1) * 0.032, dark); /* covers the slit between two leaves */ const leaf = new THREE.Group(); const bk = K.bake(g); bk.traverse((m) => { if (m.isMesh) SC.patch(m.material); }); leaf.add(bk);
         // h = 1: hinge at the low end of the opening. The leaf is turned around instead of mirrored when it hangs at the high end.
         const u = h > 0 ? a + 0.047 : b - 0.047, base = al ? (h > 0 ? 0 : 180) : (h > 0 ? -90 : 90), dirSign = (al ? (h > 0 ? -1 : 1) : (h > 0 ? 1 : -1)) * c.into, x = al ? u : c.x, z = al ? c.z : u;
         const f = SC.fixture({ name: c.label && c.label !== 'star' ? c.label : c.number ? 'Door ' + c.number : 'Door', isDoor: true, cut: c, x, y: y0 + 0.008, z, rot: base, obj: leaf, lw, lh, base, sgn: dirSign, k: 0, room: c.a === SC.OUT ? c.b : c.a, boxes: [[lw, lh, 0.05, lw / 2, 0, 0]], pick: null, use: () => useDoor(c), hit: (q, r, v) => { SC.sound('knock', { at: [x, y0 + 1, z], vol: clamp(v / 8, 0.1, 1) }); } });

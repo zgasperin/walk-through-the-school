@@ -265,8 +265,8 @@
     const n = 44; for (let i = 0; i < n; i++) { const y = i * H / n, d = g.createLinearGradient(0, y, 0, y + H / n); d.addColorStop(0, '#7d8080'); d.addColorStop(0.45, '#ffffff'); d.addColorStop(1, '#8f9292'); g.fillStyle = d; g.fillRect(0, y, W, H / n + 1); }
   }) });
   function flashing(B, o, sill, m) { // folded trim around the opening
-    B(o.u0 - 0.035, o.u0, sill ? o.y0 - 0.035 : o.y0, o.y1 + 0.035, -0.012, 0.002, m); B(o.u1, o.u1 + 0.035, sill ? o.y0 - 0.035 : o.y0, o.y1 + 0.035, -0.012, 0.002, m);
-    B(o.u0, o.u1, o.y1, o.y1 + 0.035, -0.012, 0.002, m); if (sill) B(o.u0, o.u1, o.y0 - 0.035, o.y0, -0.012, 0.002, m);
+    const e = 0.002; /* not in one plane with the sides of the opening */ B(o.u0 - 0.035, o.u0 - e, sill ? o.y0 - 0.035 : o.y0, o.y1 + 0.035, -0.012, 0.002, m); B(o.u1 + e, o.u1 + 0.035, sill ? o.y0 - 0.035 : o.y0, o.y1 + 0.035, -0.012, 0.002, m);
+    B(o.u0 - e, o.u1 + e, o.y1 + e, o.y1 + 0.035, -0.012, 0.002, m); if (sill) B(o.u0 - e, o.u1 + e, o.y0 - 0.035, o.y0 - e, -0.012, 0.002, m);
   }
   function blind(B, c, part, n) {
     const top = c.y0 + (c.y1 - c.y0) * clamp(part, 0.05, 1), m = pvc();
@@ -619,7 +619,7 @@
   }
   function outside() { // what the annex and the container look like from the yard
     const g = new THREE.Group(), fac = M('#d8d3c7', { rough: 0.9 }), roof = M('#8f8d88', { rough: 1, tex: 'speckle' }), B = (x0, y0, z0, x1, y1, z1, m) => K.box(g, x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, y0, (z0 + z1) / 2, m);
-    B(36.81, -0.1, 0.0, 36.86, 3.5, 7.95, fac); B(36.6, -0.1, -0.02, 36.86, 3.5, 0.03, fac); B(33.1, -0.1, 7.91, 34.12, 3.5, 7.95, fac); B(36.55, 2.6, 7.91, 36.86, 3.5, 7.95, fac);
+    B(36.81, -0.1, 0.0, 36.86, 3.45, 7.95, fac); B(36.6, -0.1, -0.02, 36.86, 3.45, 0.03, fac); B(33.1, -0.1, 7.91, 34.12, 3.45, 7.95, fac); B(36.55, 2.6, 7.91, 36.86, 3.45, 7.95, fac); // the walls end inside the roof
     B(33.2, 3.34, -0.05, 36.9, 3.5, 8.0, roof); B(34.02, 2.68, 7.95, 39.18, 2.82, 15.34, M('#c9ccc8', { rough: 0.6 }));
     SC.solid(33.2, 3.34, -0.05, 36.9, 3.5, 8, { walk: true }); SC.solid(34.02, 2.68, 7.95, 39.18, 2.82, 15.34, { walk: true });
     const b = solidMesh(K.bake(g)); SC.OUT.group.add(b);

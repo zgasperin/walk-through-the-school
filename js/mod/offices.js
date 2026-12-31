@@ -613,7 +613,7 @@
     });
     // beyond the glass doors the wall is light with a brown rail
     [[0, 6.72], [8.28, 13.05]].forEach(([a, b]) => { c.boards(0.002, a + 0.002, 0.012, b, 0, 3, CR); c.boards(0.012, a + 0.01, 0.04, b, 0.88, 0.12, '#7a4a28'); }); c.boards(0.002, 6.72, 0.012, 8.28, 2.16, 0.84, CR);
-    c.at(2.9, 0, 13.06, 0, (g) => box(g, 0.2, 3, 0.16, 0, 0, 0, P('#1d1a19')), [[0.2, 3, 0.16, 0, 0, 0]]); // post between the glass doors and the brick wall of the gallery
+    c.at(2.9, 0, 13.06, 0, (g) => box(g, 0.206, 3, 0.16, 0, 0, 0, P('#1d1a19')), [[0.2, 3, 0.16, 0, 0, 0]]); // post between the glass doors and the brick wall of the gallery
     c.at(2.9, 0, 16.05, 0, (g) => { box(g, 0.2, 1.61, 0.1, 0, -0.01, 0, P('#d9d5cb')); box(g, 0.2, 1.4, 0.1, 0, 1.6, 0, P('#e6e3db')); }, [[0.2, 3, 0.1, 0, 0, 0]]); // closes the end of the south wall towards the west gallery
     // south wall: pinboard and the white letter box beside the white door
     c.pic(1.7, 1.55, 15.99, 180, 'cork', 1.2, 0.72, '#c98f4e'); c.slot(0.6, 0.95, 15.99, 180, 'l2');

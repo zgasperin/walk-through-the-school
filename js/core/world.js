@@ -513,7 +513,7 @@
   const outer = (SC.outerPanes = { list: [], mesh: null });
   function outerPanes() {
     const pos = [], nor = [], uv = [], ix = []; P.rooms.forEach((r) => (r.windows || []).forEach((w) => { const s = w.side, d = s === 'n' || s === 'w' ? -1 : 1, al = w.alongX, c = (al ? (w.z0 + w.z1) / 2 : (w.x0 + w.x1) / 2) + d * 0.135, a = al ? w.x0 : w.z0, b = al ? w.x1 : w.z1, n = Math.max(1, Math.round((b - a) / 1.45));
-      for (let i = 0; i < n; i++) { const u0 = a + (b - a) * i / n, u1 = a + (b - a) * (i + 1) / n, o = pos.length / 3, p = (u, y) => pos.push(al ? u : c, y, al ? c : u); p(u0, w.y0); p(u1, w.y0); p(u1, w.y1); p(u0, w.y1); for (let k = 0; k < 4; k++) nor.push(al ? 0 : d, 0, al ? d : 0); uv.push(0, 0, 1, 0, 1, 1, 0, 1); const flip = al ? d > 0 : d < 0; outer.list.push({ room: r, u: (u0 + u1) / 2, y: (w.y0 + w.y1) / 2, c, al, at: ix.length }); ix.push(...(flip ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2])); } }));
+      for (let i = 0; i < n; i++) { const u0 = a + (b - a) * i / n, u1 = a + (b - a) * (i + 1) / n, o = pos.length / 3, p = (u, y) => pos.push(al ? u : c, y, al ? c : u), e0 = i ? 0 : 0.03, e1 = i < n - 1 ? 0 : 0.03; p(u0 - e0, w.y0 - 0.03); p(u1 + e1, w.y0 - 0.03); p(u1 + e1, w.y1 + 0.03); p(u0 - e0, w.y1 + 0.03); /* reaches behind the wall, or one sees past its edge from the side */ for (let k = 0; k < 4; k++) nor.push(al ? 0 : d, 0, al ? d : 0); uv.push(0, 0, 1, 0, 1, 1, 0, 1); const flip = al ? d > 0 : d < 0; outer.list.push({ room: r, u: (u0 + u1) / 2, y: (w.y0 + w.y1) / 2, c, al, at: ix.length }); ix.push(...(flip ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2])); } }));
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); { const pn = []; for (let i = 0; i < uv.length; i += 8) for (let k = 0; k < 4; k++) pn.push((i / 8) * 2 + (uv[i + k * 2] > 0.5 ? 0.9999 : 0.0001), uv[i + k * 2 + 1] > 0.5 ? 0.9999 : 0.0001); g.setAttribute('pane', new THREE.Float32BufferAttribute(pn, 2)); }
     if (P.town) { outer.mesh = new THREE.Mesh(g, SC.shell.glass()); OUT.group.add(outer.mesh); return; }
     outer.mesh = new THREE.Mesh(g, K.mat('#ffffff', { rough: 0.25, map: T('outpane', 128, 128, (q, W, H) => { const l = q.createLinearGradient(0, 0, W, H); l.addColorStop(0, '#5d6f7c'); l.addColorStop(0.5, '#3f4d58'); l.addColorStop(1, '#4d5d69'); q.fillStyle = l; q.fillRect(0, 0, W, H); q.strokeStyle = '#2d2a28'; q.lineWidth = 9; q.strokeRect(0, 0, W, H); }) })); OUT.group.add(outer.mesh);
@@ -558,8 +558,12 @@
     const w = c.x1 - c.x0, dp = c.z1 - c.z0; // a virtual link is either a hole between storeys (seen as its top face) or an upright, thin doorway on one floor
     if (c.virtual && Math.min(w, dp) >= 0.5) return project([[c.x0 - m, c.y1, c.z0 - m], [c.x1 + m, c.y1, c.z0 - m], [c.x1 + m, c.y1, c.z1 + m], [c.x0 - m, c.y1, c.z1 + m]]);
     const x = (c.x0 + c.x1) / 2, z = (c.z0 + c.z1) / 2, a = c.y0 - m, b = c.y1 + m;
-    return (c.virtual ? w > dp : c.alongX) ? project([[c.x0 - m, a, z], [c.x1 + m, a, z], [c.x1 + m, b, z], [c.x0 - m, b, z]]) : project([[x, a, c.z0 - m - (c.wider || 0)], [x, a, c.z1 + m], [x, b, c.z1 + m], [x, b, c.z0 - m - (c.wider || 0)]]);
+    const al = c.virtual ? w > dp : c.alongX, face = (e) => (al ? project([[c.x0 - m, a, e], [c.x1 + m, a, e], [c.x1 + m, b, e], [c.x0 - m, b, e]]) : project([[e, a, c.z0 - m - (c.wider || 0)], [e, a, c.z1 + m], [e, b, c.z1 + m], [e, b, c.z0 - m - (c.wider || 0)]]));
+    if (c.virtual) return face(al ? z : x); const p = face(al ? c.z0 : c.x0), q = face(al ? c.z1 : c.x1); // both faces of the wall: from close by the front edge shows when the middle does not
+    return !p ? q : !q ? p : [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[2], q[2]), Math.max(p[3], q[3])];
   }
+  // a window in the picture: both faces of the wall, a little wider than the hole
+  function paneRect(n) { const m = 0.06, y0 = n.y0 - m, y1 = n.y1 + m, f = (e) => project(n.alongX ? [[n.x0 - m, y0, e], [n.x1 + m, y0, e], [n.x1 + m, y1, e], [n.x0 - m, y1, e]] : [[e, y0, n.z0 - m], [e, y0, n.z1 + m], [e, y1, n.z1 + m], [e, y1, n.z0 - m]]), a = f(n.alongX ? n.z0 : n.x0), b = f(n.alongX ? n.z1 : n.x1); return !a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]; }
   SC.updateDrawn = function (from, cam) {
     vp.multiplyMatrices(SC.camera.projectionMatrix, SC.camera.matrixWorldInverse); const pos = SC.camera.position, lev = new Map([[from, 2]]), q = [[from, FULL, 0, null]]; let guard = 0;
     const done = new Map(); // per room the rectangles already followed: a new one is skipped only if a single one of them covers it, not their common box
@@ -573,8 +577,10 @@
         const dx = Math.max(c.x0 - pos.x, 0, pos.x - c.x1), dz = Math.max(c.z0 - pos.z, 0, pos.z - c.z1), d = Math.hypot(dx, dz), tr = c.kind === 'glass' && c.y0 - P.LEVEL[c.L] > 2, tiny = (k[2] - k[0]) * (k[3] - k[1]) < 0.0012;
         const v = tr || (tiny && d > 8) || d > (o.kind === 'corridor' || o.h > 5 ? 60 : 30) ? 1 : lev.get(r); visit(o, c.virtual && Math.min(c.x1 - c.x0, c.z1 - c.z0) < 0.5 ? w : k, v, dep, c, true); // beyond a glass strip too: shells only. The openings inside the fab lab are only roughly in the plan: no narrowing there
       }
-      if (r.windows && r !== OUT && !lev.has(OUT)) for (const n of r.windows) if (clipTo(project(n.alongX ? [[n.x0, n.y0, n.z0], [n.x1, n.y0, n.z0], [n.x1, n.y1, n.z0], [n.x0, n.y1, n.z0]] : [[n.x0, n.y0, n.z0], [n.x0, n.y0, n.z1], [n.x0, n.y1, n.z1], [n.x0, n.y1, n.z0]]), w)) { visit(OUT, w, 1, dep, null, false); break; }
+      if (r.windows && r !== OUT) for (const n of r.windows) { const k = clipTo(paneRect(n), w); if (k) visit(OUT, k, 1, dep, null, false); } // cull.js draws of the outside only what these windows show
     }
+    // the openings of the fab lab are not all in the plan: everything that shows there may show the outside too
+    const sky = done.get(OUT); if (sky && from !== OUT) for (const r of P.rooms) if (r.custom && r.kind === 'lab' && lev.has(r)) { if (r === from) sky.push([-1, -1, 1, 1, 1]); else sky.push(...(done.get(r) || [])); }
     // a room whose walls are also the walls of its neighbours (r.shellWith) keeps its shell as long as one of them is drawn
     for (const r of P.rooms) if (r.shellWith && !lev.has(r) && r.shellWith.some((o) => lev.has(o))) lev.set(r, 1);
     P.rooms.concat(OUT).forEach((r) => { const v = r === OUT && P.inside && !P.town ? 0 : lev.get(r) || 0; r.draw = v; r.rects = r === from ? null : done.get(r) || null; if (!r.group) return; r.group.visible = v > 0; r.props.visible = v > 1 || r === OUT; });

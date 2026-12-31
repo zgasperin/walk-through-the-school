@@ -37,7 +37,7 @@
       diffuseColor.rgb = cG * (1.0 + mix(as, gr, green)) + green * vec3(0.012, 0.008, -0.004) * (d2.b - 0.5) * 2.0; diffuseColor.rgb = max(diffuseColor.rgb, 0.0) * (0.1 + 0.9 * scSun);`); };
     // cells under the school are left out: floors are there, and the secret stairs go through
     const foot = P.rooms.filter((r) => !r.away && (r.L === 'G' || r.secret)).map((r) => [r.x0 - 0.6, r.z0 - 0.6, r.x1 + 0.6, r.z1 + 0.6]), under = (x, z) => foot.some((f) => x > f[0] && x < f[2] && z > f[1] && z < f[3]);
-    const C = 32; for (let cj = 0; cj < M - 1; cj += C) for (let ci = 0; ci < M - 1; ci += C) {
+    const C = 65; for (let cj = 0; cj < M - 1; cj += C) for (let ci = 0; ci < M - 1; ci += C) {
       const nx = Math.min(C, M - 1 - ci), nz = Math.min(C, M - 1 - cj), pos = [], uv = [], ix = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = X0 + (ci + i) * S, z = Z0 + (cj + j) * S; pos.push(x, H[(cj + j) * M + ci + i] / 100, z); uv.push((x - X0) / (2 * D.half), 1 - (z - Z0) / (2 * D.half)); }
       for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = X0 + (ci + i) * S, z = Z0 + (cj + j) * S; let all = Math.abs(x - 25) < 90 && Math.abs(z - 25) < 90; for (let a = 0; a <= 4 && all; a++) for (let b = 0; b <= 4 && all; b++) if (!under(x + a, z + b)) all = false; if (all) continue; const o = j * (nx + 1) + i; ix.push(o, o + nx + 1, o + 1, o + 1, o + nx + 1, o + nx + 2); }
       mesh(pos, null, null, ix, m, uv);
@@ -97,12 +97,16 @@
     const list = []; for (let i = 0; i < D.trees.length; i += 4) list.push(D.trees.slice(i, i + 4)); if (D.front) { list.push(D.front.birch.concat(1), D.front.tree.concat(0)); }
     const v = new THREE.Vector3(), M4 = new THREE.Matrix4(), col = new THREE.Color(), leaf = (b) => { const m = SC.patch(keep(new THREE.MeshStandardMaterial({ map: leafTex(b), vertexColors: true, roughness: 0.9, alphaTest: 0.42 }))); return m; };
     const crowns = [crown(3, 64, 0.36), crown(14, 64, 0.36)], core = new THREE.IcosahedronGeometry(0.62, 1), mats = [leaf(false), leaf(true)], dark = SC.patch(keep(new THREE.MeshStandardMaterial({ color: lin('#42562f'), roughness: 1 }))), bark = SC.patch(keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }))), tr = new THREE.CylinderGeometry(0.55, 1, 1, 7, 1, true).translate(0, 0.5, 0);
-    const by = new Map(); list.forEach((t, i) => { const k = Math.floor(t[0] / 260) + ',' + Math.floor(t[1] / 260) + (t[4] ? 'b' : i % 2 ? 'x' : 'y'); (by.get(k) || by.set(k, []).get(k)).push(i); });
-    by.forEach((l, key) => { const b = key.endsWith('b'), c = new THREE.InstancedMesh(crowns[key.endsWith('x') ? 1 : 0], mats[b ? 1 : 0], l.length), o = new THREE.InstancedMesh(core, dark, l.length), t = new THREE.InstancedMesh(tr, bark, l.length), box = new THREE.Box3();
+    // Cells of 130 m. Near ones: crown, dark core and trunk; far ones: the same crowns with few large leaves, core and trunk in one mesh (a quarter of the triangles)
+    const plainFar = (seed) => { const a = crown(seed, 20, 0.62), P = [...a.attributes.position.array], N = [...a.attributes.normal.array], U = [...a.attributes.uv.array], C = [...a.attributes.color.array], I = [...a.index.array], put = (g, col) => { g = g.index ? g.toNonIndexed() : g; const p = g.attributes.position, n = g.attributes.normal, o = P.length / 3; for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); U.push(0.5, 0.5); C.push(...col); I.push(o + i); } };
+      put(new THREE.IcosahedronGeometry(0.68, 1), [0.42, 0.42, 0.42]); put(new THREE.CylinderGeometry(0.05, 0.08, 1.4, 5, 1, true).translate(0, -0.75, 0), [0.55, 0.32, 0.42]); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; }, far = [plainFar(3), plainFar(14)];
+    const by = new Map(); list.forEach((t, i) => { const k = Math.floor(t[0] / 130) + ',' + Math.floor(t[1] / 130) + (t[4] ? 'b' : ''); (by.get(k) || by.set(k, []).get(k)).push(i); }); let kind = 0;
+    by.forEach((l, key) => { const b = key.endsWith('b'), n = kind++ % 2, c = new THREE.InstancedMesh(crowns[n], mats[b ? 1 : 0], l.length), o = new THREE.InstancedMesh(core, dark, l.length), t = new THREE.InstancedMesh(tr, bark, l.length), box = new THREE.Box3();
       l.forEach((i, k) => { const [x, z, h, r0] = list[i], r = r0 * 1.02, y = T.height(x, z), low = b ? h * 0.16 : Math.min(h * 0.22, 2.4), hh = (h - low) / 2, f = (i * 0.618) % 1, e = (i * 0.377) % 1; M4.makeRotationY(i * 1.7).scale(v.set(r, hh, r)).setPosition(x, y + low + hh, z); c.setMatrixAt(k, M4); o.setMatrixAt(k, M4); c.setColorAt(k, col.setRGB(0.4 + 0.24 * f, 0.47 + 0.16 * e, 0.42 + 0.14 * f)); const w = 0.06 + h * 0.013; t.setMatrixAt(k, M4.makeScale(w, low + hh * 1.1, w).setPosition(x, y - 0.1, z)); t.setColorAt(k, b ? col.setRGB(0.62, 0.61, 0.56) : col.setRGB(0.15 + 0.05 * f, 0.115 + 0.03 * f, 0.08)); box.expandByPoint(v.set(x - r * 1.3, y, z - r * 1.3)); box.expandByPoint(v.set(x + r * 1.3, y + h * 1.1, z + r * 1.3)); solids.push([x, z, w, 0, y - 0.3, y + low + 0.5, w]); });
-      [c, o, t].forEach((m) => { m.frustumCulled = false; m.matrixAutoUpdate = false; m.userData.box = box; root.add(m); boxed.push(m); }); });
+      let q = null; if (!b) { q = new THREE.InstancedMesh(far[n], mats[0], l.length); q.instanceMatrix = c.instanceMatrix; q.instanceColor = c.instanceColor; }
+      [c, o, t, q].forEach((m) => { if (!m) return; m.frustumCulled = false; m.matrixAutoUpdate = false; root.add(m); }); groves.push({ box, near: [c, o, t], far: q, isFar: false }); });
   }
-  const boxed = [], roofs = new Map();
+  const boxed = [], groves = [], FAR = 120, roofs = new Map();
   // the roof under the feet of somebody who is up there
   const roofAt = (x, z, y) => { let b = -Infinity; const l = roofs.get(Math.floor(x / 16) + ',' + Math.floor(z / 16)); if (l) for (const [p, top, holes] of l) { const h = top(x, z); if (h <= y + 0.6 && h > b && inPoly(p, x, z) && !(holes || []).some((q) => inPoly(q, x, z))) b = h; } return b; };
   function rest() {
@@ -160,7 +164,8 @@
   });
   let said = -99; const edge = (x, z) => x < -8 || x > 60 || z < -8 || z > 66 || (x > 26 && z > 20) || x > 36;
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4();
-  T.frame = () => { if (!root.parent || !SC.OUT.draw) return; const c = SC.camera; fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); boxed.forEach((m) => { m.visible = fr.intersectsBox(m.userData.box); }); };
+  T.frame = () => { if (!root.parent || !SC.OUT.draw) return; const c = SC.camera; fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); boxed.forEach((m) => { m.visible = fr.intersectsBox(m.userData.box); });
+    groves.forEach((g) => { const on = fr.intersectsBox(g.box); if (on && g.far) { const d = g.box.distanceToPoint(c.position); g.isFar = d > (g.isFar ? FAR - 8 : FAR); } g.near.forEach((m) => { m.visible = on && !g.isFar; }); if (g.far) g.far.visible = on && g.isFar; }); };
 
   const base = 'data/town'; let early = null;
   if (window.SCSHOT) { early = [new Image(), new Image()]; early[0].src = base + '.jpg'; early[1].src = base + '-near.jpg'; } // test pictures: everything is there before the page says it is loaded

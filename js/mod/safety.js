@@ -245,8 +245,8 @@
   }
   const H = 0.74, HD = 0.27, HY = 1.0; // hydrant cabinet
   function hydrant(R, still, x, z, rot, o) {
-    const w = o.w || 0.7, s = sub(still, x, 0, z, rot), t = 0.018, red = C('red');
-    K.box(s, w, t, HD, 0, HY, HD / 2, red); K.box(s, w, t, HD, 0, HY + H - t, HD / 2, red); [-1, 1].forEach((k) => K.box(s, t, H, HD, k * (w / 2 - t / 2), HY, HD / 2, red)); K.box(s, w, H, 0.01, 0, HY, 0.006, C('dred'));
+    const w = (o.w || 0.7) + 0.004 /* its sides never in one plane with a picture beside it */, s = sub(still, x, 0, z, rot), t = 0.018, red = C('red');
+    K.box(s, w, t, HD, 0, HY, HD / 2, red); K.box(s, w, t, HD, 0, HY + H - t, HD / 2, red); [-1, 1].forEach((k) => K.box(s, t, H, HD, k * (w / 2 - t / 2), HY, HD / 2, red)); K.box(s, w - 0.01, H - 0.01, 0.01, 0, HY + 0.005, 0.006, C('dred'));
     K.cyl(s, 0.028, 0.1, -w * 0.32, HY + H * 0.8, 0.07, C('brass'), { axis: 'z', seg: 10 }); K.torus(s, 0.04, 0.008, -w * 0.32, HY + H * 0.8, 0.13, C('black')); if (w > 1) K.box(s, t, H, HD - 0.02, -w / 2 + 0.36, HY, HD / 2 - 0.01, red);
     if (o.pipe) { K.cyl(s, 0.032, R.h, o.pipe, R.h / 2, 0.05, C('pipe'), { seg: 10 }); K.rod(s, [o.pipe, HY + H * 0.86, 0.05], [Math.sign(o.pipe) * w * 0.48, HY + H * 0.86, 0.1], 0.028, C('steel'), 9); }
     art(s, 'H', 0.17, 0.17, 0.02, HY + H + 0.17, 0.008); K.box(s, 0.175, 0.175, 0.006, 0.02, HY + H + 0.0825, 0.003, C('white'));

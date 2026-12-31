@@ -38,6 +38,10 @@
     for (const r of q.rooms) { if (!r.draw) continue; any = true; if (!r.rects) return true; for (const k of r.rects) if (x1 > k[0] - E && x0 < k[2] + E && y1 > k[1] - E && y0 < k[3] + E) return true; }
     return !any; // stands in no room that is drawn: not ours to judge
   }
+  // the outside seen from a room: only what lies behind a window or a glass door (rects of SC.OUT). Out there itself the camera's own test is enough.
+  function seenOut(m) { const q = look(m); if (q.b.isEmpty() || !screen(q.w)) return false; for (const k of SC.OUT.rects) if (x1 > k[0] - E && x0 < k[2] + E && y1 > k[1] - E && y0 < k[3] + E) return true; return false; }
+  function walkOut(o) { if (!o.visible) return; if (mine(o)) { const on = seenOut(o); o.layers.mask = on ? ON : OFF; stat.tested++; if (!on) stat.off++; } const c = o.children; for (let i = 0; i < c.length; i++) walkOut(c[i]); }
+  let outCut = false;
   const mine = (m) => m.isMesh && !m.isSkinnedMesh && (m.frustumCulled || m.isInstancedMesh) && !m.userData.noCull;
   function walk(o) { if (!o.visible) return; if (mine(o)) { const on = !SC.cullOn || seen(o); o.layers.mask = on ? ON : OFF; stat.tested++; if (!on) stat.off++; } const c = o.children; for (let i = 0; i < c.length; i++) walk(c[i]); }
   // something that left its room while it was not drawn (taken along, put on the camera) must be drawn again
@@ -49,6 +53,7 @@
     if (!roots) { roots = new Set([SC.loose]); P.rooms.concat(P.cuts, P.stairs).forEach((q) => { if (q.group) roots.add(q.group); }); SC.sharedParts.forEach((q) => roots.add(q)); if (SC.OUT.group) roots.add(SC.OUT.group); }
     SC.scene.children.forEach((o) => { if (!roots.has(o)) free(o); });
     for (const r of P.rooms) if (r.draw && r.group) walk(r.group);
+    const G = SC.OUT.group; if (G && SC.OUT.draw) { if (SC.cullOn && SC.OUT.rects) { walkOut(G); outCut = true; } else if (outCut) { free(G); outCut = false; } }
     SC.sharedParts.forEach(walk); for (const c of P.cuts) if (c.group) walk(c.group); for (const s of P.stairs) if (s.group) walk(s.group);
   };
   SC.sharedParts = SC.sharedParts || [];

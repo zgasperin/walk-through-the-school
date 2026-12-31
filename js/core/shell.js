@@ -28,7 +28,7 @@
   S.EYE = '\n#define cameraPosition (-(viewMatrix[3].xyz * mat3(viewMatrix)))\n';
   S.sky = { top: { value: new THREE.Color('#3f7dbf') }, hor: { value: new THREE.Color('#cfe1ee') } };
   S.glass = function () {
-    const m = new THREE.MeshBasicMaterial({ color: 0xffffff }); m.userData.whole = true; m.toneMapped = false;
+    const m = new THREE.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 6 }); /* its edges lie just behind the wall: from far away the wall wins */ m.userData.whole = true; m.toneMapped = false;
     m.onBeforeCompile = (s) => { Object.assign(s.uniforms, { gTop: S.sky.top, gHor: S.sky.hor, scSun: SC.uniforms.scSun });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 pane; varying vec3 gW, gN; varying vec2 gU;').replace('#include <project_vertex>', '#include <project_vertex>\ngW = transformed; gN = normal; gU = pane;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${S.EYE}
@@ -38,7 +38,7 @@
         vec3 V = normalize(gW - cameraPosition), n = normalize(gN), R = reflect(V, n); float az = atan(R.x, R.z), f = 1.0 - abs(dot(V, n));
         vec3 sky = mix(gHor, gTop, pow(clamp(R.y * 1.15, 0.0, 1.0), 0.52)); float line = 0.05 + 0.035 * sin(az * 11.0) + 0.02 * sin(az * 29.0 + 1.0) + 0.012 * sin(az * 71.0);
         vec3 back = mix(vec3(0.15, 0.2, 0.12), vec3(0.3, 0.36, 0.26), clamp(-R.y * 3.0, 0.0, 1.0)) * (0.1 + 0.9 * scSun); sky = mix(back, sky, smoothstep(line - 0.012, line + 0.012, R.y));
-        vec2 id = floor(vec2(gW.x + gW.z, gW.y) / vec2(1.45, 1.8)); float h = gH(floor(vec2(gU.x, id.y + 3.0)));
+        float h = gH(vec2(floor(gU.x), floor((gW.y + 0.5) / 3.6) + 3.0)); /* one curtain per pane and storey */
         vec2 q = fract(gU); vec3 room = mix(vec3(0.10, 0.105, 0.11), vec3(0.2, 0.2, 0.195), smoothstep(0.55, 1.0, q.y) * 0.6); // the lighter ceiling far inside
         if (h > 0.62) { float c = smoothstep(0.0, 0.03, q.x - (h - 0.62) * 1.6); room = mix(vec3(0.62, 0.61, 0.57) * (0.86 + 0.14 * sin(q.x * 95.0)), room, h > 0.9 ? 0.0 : c); } // curtains
         room *= 0.12 + 0.88 * scSun; vec3 col = mix(room, sky, clamp(0.17 + 0.83 * pow(f, 3.2), 0.0, 0.9));
